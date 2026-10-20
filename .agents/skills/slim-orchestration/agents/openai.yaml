@@ -1,4 +1,4 @@
 interface:
   display_name: "Slim Orchestration"
   short_description: "Coordinate approved implementation and verification"
-  default_prompt: "Use $slim-orchestration to coordinate this Root-approved implementation through the five Slim specialists, with distinct review and write ownership and proportionate verification."
+  default_prompt: "Use $slim-orchestration to coordinate this Root-approved implementation through the four Slim specialists, with distinct review and write ownership and proportionate verification."

@@ -6,12 +6,12 @@ import type { RoleContract } from "../types.js";
 const verificationAssignment = `## Verification
 
 - Run only validation assigned by the Orchestrator; do not broaden it automatically.
-- Report validation results and skips accurately.`;
+- Report validation results and skips accurately, with exact commands/checks, actual exit codes (or not available), and unverified items.`;
 
-// Current portable contract reviewed from alvinunreal/oh-my-opencode-slim
-// v2.2.22 at commit 3685293ae6896deca1d85a14a38ba47510a50add.
+// Selective portable contract reviewed from alvinunreal/oh-my-opencode-slim
+// v3.0.5 at commit fc76b4fc1f41520c0923916564f7a3ef51f5bc7b; host runtime excluded.
 export const currentRoleContract: RoleContract = {
-  roleOrder: ["orchestrator", "oracle", "librarian", "explorer", "designer", "fixer", "council"],
+  roleOrder: ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"],
   roles: {
     orchestrator: {
       ...orchestrator,
@@ -21,8 +21,10 @@ export const currentRoleContract: RoleContract = {
 ## Verification Ownership
 
 - Every delegation names a validation owner and allowed scope.
+- Assign focused checks to the specialist that owns the change.
 - Reconcile all writer lanes before final validation.
-- Reuse still-valid evidence; do not repeat it unless the final state changed or an explicit requirement demands it.`,
+- Run required broad validation once on each changed reconciled state; each lane or pass need not repeat the full suite.
+- Reuse still-valid evidence; repeat or broaden checks only when the final state changed, a failure or unresolved interaction risk warrants it, or a required gate demands it.`,
     },
     oracle: {
       ...coreSpecialists.oracle,
@@ -35,8 +37,7 @@ export const currentRoleContract: RoleContract = {
 - Keep correctness, security, and performance findings in the normal Oracle review rather than attributing them to Ponytail.
 - If the Skill is unavailable, apply the same read-only YAGNI analysis directly and report that it was not loaded.`,
     },
-    librarian: { ...coreSpecialists.librarian, disabledMcps: ["codegraph"] },
-    explorer: { ...coreSpecialists.explorer, disabledMcps: ["exa", "context7", "grep"] },
+    explorer: { ...coreSpecialists.explorer, disabledMcps: [] },
     designer: {
       ...coreSpecialists.designer,
       disabledMcps: ["exa", "context7", "grep"],
@@ -48,10 +49,7 @@ ${verificationAssignment}
     fixer: {
       ...coreSpecialists.fixer,
       disabledMcps: ["context7", "grep"],
-      instructions: `${coreSpecialists.fixer.instructions.replace(
-        "- Tests passed: yes, no, or skip reason\n- Validation: passed, failed, or skip reason",
-        "- Performed: command/check, or skipped with reason\n- Result: passed, failed, or unknown",
-      )}
+      instructions: `${coreSpecialists.fixer.instructions}
 
 ${verificationAssignment}`,
     },

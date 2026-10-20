@@ -1,5 +1,5 @@
 import { copyFile, cp, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
@@ -39,7 +39,7 @@ export class InstallRollbackError extends Error {
 function controlledInstallFailureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message.startsWith("Preview drift:")) return "managed state changed after preview";
-  if (/managed roles|Role semantic|config_file|Skill/i.test(message)) return "installed preset validation failed";
+  if (/managed roles|managed agent file|Role semantic|config_file|Skill/i.test(message)) return "installed preset validation failed";
   return "filesystem apply failed";
 }
 
@@ -167,6 +167,17 @@ async function filesBelow(root: string, directory = root): Promise<string[]> {
   return files.sort();
 }
 
+async function assertNoRetiredAgentFiles(codexHome: string, roleOrder: string[], nestedOnly: boolean): Promise<void> {
+  const root = join(codexHome, "agents");
+  if (!await pathExists(root)) return;
+  const retired = new Set(managedRoleNames.filter((name) => !roleOrder.includes(name)).map((name) => `${name}.toml`));
+  for (const file of await filesBelow(root)) {
+    if (retired.has(basename(file)) && (!nestedOnly || dirname(file) !== ".")) {
+      throw new Error(`Retired managed agent file: ${file}. Move it outside the active agents directory before retrying.`);
+    }
+  }
+}
+
 async function managedAgentContents(codexHome: string, files: string[]): Promise<Record<string, Buffer>> {
   const contents: Record<string, Buffer> = {};
   for (const file of files) contents[file] = await readFile(join(codexHome, "agents", file));
@@ -282,6 +293,7 @@ export async function validateInstalledPreset({ codexHome, skillsHome, preset }:
   const configuredManagedRoles = managedRoleNames.filter((name) => agents?.[name] !== undefined).sort();
   const expectedManagedRoles = [...generated.roleOrder].sort();
   if (JSON.stringify(configuredManagedRoles) !== JSON.stringify(expectedManagedRoles)) throw new Error(`Installed managed roles do not match preset: ${generated.preset.id}`);
+  await assertNoRetiredAgentFiles(codexHome, generated.roleOrder, false);
   for (const name of generated.roleOrder) {
     const role = agents?.[name] as Record<string, unknown> | undefined;
     const configFile = role?.config_file;
@@ -308,6 +320,7 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
   if (body.includes("\uFFFD")) throw new Error("Invalid UTF-8 replacement character");
   const newline = body.includes("\r\n") ? "\r\n" : "\n";
   const generated = generatePreset(request.preset);
+  await assertNoRetiredAgentFiles(request.codexHome, generated.roleOrder, true);
   const mode = request.mode ?? "install";
   const updatedText = updateConfig(body, newline, generated, mode);
   const updated = Buffer.concat([bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(updatedText)]);
@@ -439,6 +452,7 @@ async function recoveryArtifacts(preview: InstallPreview): Promise<string[]> {
 export async function installPreset(preview: InstallPreview) {
   try {
     await assertPreviewUnchanged(preview);
+    await assertNoRetiredAgentFiles(preview.request.codexHome, Object.keys(preview.files), true);
   } catch (error) {
     throw new InstallRollbackError(error, "complete", []);
   }

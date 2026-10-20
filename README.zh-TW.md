@@ -24,7 +24,7 @@ slim-agents-codex install --preset openai-6 --scope global
 
 ### 從原始碼執行
 
-`0.4.5` release 與目前 checkout 都透過 `openai-6` 支援 GPT-6。
+已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.7`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
 
 ```bash
 npm ci
@@ -42,12 +42,14 @@ node dist/cli.js install --preset openai-6
 
 GitHub 原始碼與 `.tgz` 套件都包含 `presets/<id>/agents/`、`config.snippet.toml` 與 `.agents/skills/`，因此不一定要使用 CLI。
 
-1. 全域安裝時，將選定 preset 的全部 TOML 複製到 `CODEX_HOME/agents/`；專案安裝時，複製到 `<project>/.codex/agents/`。所有受支援 preset 都包含套件目前的七角色 Current Role Contract；精確的歷史設定應由對應的歷史 Package Version 或 Git tag 取得。
+1. 全域安裝時，將選定 preset 的全部 TOML 複製到 `CODEX_HOME/agents/`；專案安裝時，複製到 `<project>/.codex/agents/`。目前原始碼的受支援 preset 採用六角色 Current Role Contract，已發布套件保留各自的歷史契約；精確的歷史設定應由對應的歷史 Package Version 或 Git tag 取得。
 2. 備份對應的 `CODEX_HOME/config.toml` 或 `<project>/.codex/config.toml`。
 3. 將該版本的 `config.snippet.toml` 合併進對應的 `config.toml`。兩種 scope 都使用 `config_file = "agents/<role>.toml"`，並依 [Codex Configuration Reference](https://learn.chatgpt.com/docs/config-file/config-reference) 的規則，由宣告角色的 config 檔所在位置解析。
 4. 將 `slim-council`、`slim-goal-loop`、`slim-orchestration` 複製到全域 `$HOME/.agents/skills/` 或專案 `<project>/.agents/skills/`。
 5. 保留原始 UTF-8 編碼、BOM 狀態與換行格式。
 6. 重新開啟 Codex 工作。
+
+從七角色安裝手動升級時，先備份，再移除 `agents/librarian.toml` 或移至 active agent discovery path 以外，並從對應 `config.toml` 移除 `[agents.librarian]`，將角色引用改為 `explorer`。Explorer 現在以 read-only 方式負責本地導航及外部研究，也可使用研究 MCP 工具。舊 Librarian 的自訂指引與模型請人工檢視，不會自動合併。`switch-preset` 會代為處理最上層受管檔案的備份、歸檔、清除及驗證。若發現 `agents/legacy/librarian.toml` 或 `agents/legacy/observer.toml` 等巢狀舊角色檔案，preview 與寫入前檢查會拒絕操作且不寫入；請先人工歸檔至 active `agents/` 目錄樹以外，再重試。巢狀內容不會被自動搬移或刪除。
 
 CLI 也使用相同布局。全域位置使用 `--scope global`，在專案根目錄使用 `--scope project`；只有需要明確指定其他位置時才使用 `--codex-home DIR`。
 
@@ -55,7 +57,7 @@ CLI 也使用相同布局。全域位置使用 `--scope global`，在專案根�
 
 ## Preset 生命週期
 
-目前原始碼支援 `openai-5.5`、`openai-5.6` 與 `openai-6`，各自代表一個 OpenAI 模型世代。三者產生相同的七角色 Current Role Contract，只有 model／effort mapping 可以不同；`latest`、`recommended` 與未指定 `--preset` 的指令都使用 `openai-6`。GPT-6 角色映射請參考 [Preset lifecycle](docs/preset-lifecycle.md)。
+目前原始碼支援 `openai-5.5`、`openai-5.6` 與 `openai-6`，各自代表一個 OpenAI 模型世代。三者產生相同的六角色 Current Role Contract，只有 model／effort mapping 可以不同；`latest`、`recommended` 與未指定 `--preset` 的指令都使用 `openai-6`。GPT-6 角色映射請參考 [Preset lifecycle](docs/preset-lifecycle.md)。
 
 精確輸出由 `(Package Version, Preset ID)` 識別。同世代的 prompt、policy、角色、model 或 effort 維護只增加 Package Version，不新增 suffix ID。退休的 `openai-5.5.1` 與 `openai-5.6.1` 至 `openai-5.6.4` 會在任何寫入前失敗，並指向 unsuffixed ID 或對應的歷史 package/tag。本專案不會自動替換或降級模型。
 
@@ -64,7 +66,7 @@ CLI 也使用相同布局。全域位置使用 `--scope global`，在專案根�
 請以一般 Root Codex agent 執行工作，並使用 `$slim-goal-loop` 協調目標與驗收。Root 負責使用者需求與最終驗證；Skill 會視需要使用 Council 與 Orchestrator 這兩個同層子代理：
 
 - `council` 判斷需要哪些專業，依已安裝 custom agent 的 description 選出議員，讓這些直接子代理分別研究可行性、風險與解法。
-- `orchestrator` 接收已選定方案，透過五個固定 Slim specialist 實作：`oracle`、`librarian`、`explorer`、`designer`、`fixer`。
+- `orchestrator` 接收已選定方案，透過四個固定 Slim specialist 實作：`oracle`、`explorer`、`designer`、`fixer`。
 
 Council 與 Orchestrator 不會互相呼叫。`agents.max_depth = 2` 時，它們選出的專家是 Root 的孫代理，不能再繼續委派。後端、資安、資料庫、Docker、CI/CD、UI/UX 等額外專家可作為一般 TOML 安裝在 `.codex/agents/` 或 `CODEX_HOME/agents/`，Council 只會從 Root 預先核可的 advisory agent description 中選擇議員。Council 議員 TOML 應設定 `sandbox_mode = "read-only"`；若需要硬性的唯讀隔離，parent turn 也必須使用 read-only 權限，因為 Codex 會把即時 permission override 套用到子代理。
 
@@ -74,7 +76,7 @@ Council 與 Orchestrator 不會互相呼叫。`agents.max_depth = 2` 時，它�
 
 Council 專用 read-only custom-agent TOML、model 繼承政策、批次模型更新腳本與 parent permission 限制請參考 [Council expert agents](docs/council-expert-agents.md)。
 
-原始碼 checkout 提供三個 workflow：`.agents/skills/slim-orchestration/` 負責五個 specialist 的執行編排，`.agents/skills/slim-council/` 負責按任務組成專家議會，`.agents/skills/slim-goal-loop/` 讓 Root 協調目標直到驗收。Release package 會包含三個目錄，`install`、`switch-preset` 會把它們部署到選定的 Skill scope；仍可選擇手動複製。安裝後請開啟新的 Codex 工作。
+原始碼 checkout 提供三個 workflow：`.agents/skills/slim-orchestration/` 負責四個 specialist 的執行編排，`.agents/skills/slim-council/` 負責按任務組成專家議會，`.agents/skills/slim-goal-loop/` 讓 Root 協調目標直到驗收。Release package 會包含三個目錄，`install`、`switch-preset` 會把它們部署到選定的 Skill scope；仍可選擇手動複製。安裝後請開啟新的 Codex 工作。
 
 ### 使用 Slim Goal Loop
 
@@ -119,7 +121,7 @@ Root 會逐項核對交付結果，仍有驗收缺口就繼續已授權工作。
 - `install --preset ID [--scope global|project] [--codex-home DIR] [--skills-home DIR] [--yes]`
 - `switch-preset --preset ID [--scope global|project] [--codex-home DIR] [--skills-home DIR] [--yes]`
 
-`convert --check` 不會寫檔；只要產生的 agent TOML、`config.snippet.toml`、manifest 或 aliases 與已提交 snapshot 不同就會失敗。`validate --preset ID` 會把解析後的角色語意與指定 generator source 精確比較；`validate --codex-home DIR` 也會從該目錄的 `config.toml` 解析已安裝的 `agents/<role>.toml`，並要求提供 `--skills-home DIR`，避免靜默跳過套件內受管 Skills 的精確驗證。可攜式角色檔會把經審核的 MCP denylist 放在 `developer_instructions`，不產生局部 `mcp_servers` table，因為 standalone parsing 與 parent transport merge 會讓 partial 或 dummy transport 失效。`switch-preset` 會先備份 config，再變更 live agents 或 Skills；它也會把既有受管角色檔案與受管 Skills 封存到 `agent-presets/slim-agents-for-codex/`，移除 Observer 等已停用受管角色，只替換三個受管 Slim Skills，保留無關的自訂角色與 Skills，最後再驗證安裝結果。這些檢查不代表使用者帳號一定具備指定模型權限或硬性的 MCP 隔離。變更 agent 設定後，請開啟新的 Codex 工作。
+`convert --check` 不會寫檔；只要產生的 agent TOML、`config.snippet.toml`、manifest 或 aliases 與已提交 snapshot 不同就會失敗。`validate --preset ID` 會把解析後的角色語意與指定 generator source 精確比較；`validate --codex-home DIR` 也會從該目錄的 `config.toml` 解析已安裝的 `agents/<role>.toml`，並要求提供 `--skills-home DIR`，避免靜默跳過套件內受管 Skills 的精確驗證。Explorer 不設 MCP denylist，仍保持 read-only；其他可攜式角色檔會把經審核的 MCP denylist 放在 `developer_instructions`，不產生局部 `mcp_servers` table，因為 standalone parsing 與 parent transport merge 會讓 partial 或 dummy transport 失效。`switch-preset` 會先備份 config，再變更 live agents 或 Skills；它也會把既有受管角色檔案與受管 Skills 封存到 `agent-presets/slim-agents-for-codex/`，移除 Observer、Librarian 等已停用受管角色，只替換三個受管 Slim Skills，保留無關的自訂角色與 Skills，最後再驗證安裝結果。這些檢查不代表使用者帳號一定具備指定模型權限或硬性的 MCP 隔離。變更 agent 設定後，請開啟新的 Codex 工作。
 
 ## 開發
 

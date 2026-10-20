@@ -24,7 +24,7 @@ If a previous release is already installed, use `slim-agents-codex switch-preset
 
 ### Run from a source checkout
 
-The `0.4.5` release and this checkout support GPT-6 through `openai-6`.
+The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.7` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
 
 ```bash
 npm ci
@@ -40,7 +40,9 @@ For an existing installation, use `node dist/cli.js switch-preset --preset opena
 
 ## Manual installation
 
-Every release package and source checkout includes ready-to-copy files under `presets/<id>/agents/`, `config.snippet.toml`, and `.agents/skills/`. Copy every agent TOML from the selected preset into `CODEX_HOME/agents/` for a global installation or `<project>/.codex/agents/` for a project installation, then merge the snippet into the matching `config.toml`. Copy `slim-council`, `slim-goal-loop`, and `slim-orchestration` into `$HOME/.agents/skills/` globally or `<project>/.agents/skills/` for one repository. All supported presets contain the package's Current Role Contract of seven roles. Exact historical configurations belong to their historical package version or Git tag. In both scopes, `config_file = "agents/<role>.toml"` resolves relative to the config file that declares the role, as specified by the [Codex Configuration Reference](https://learn.chatgpt.com/docs/config-file/config-reference). Preserve UTF-8 encoding, BOM state, and line endings, and make backups first.
+Each release package and source checkout includes ready-to-copy files under `presets/<id>/agents/`, `config.snippet.toml`, and `.agents/skills/`. Copy every agent TOML from the selected preset into `CODEX_HOME/agents/` for a global installation or `<project>/.codex/agents/` for a project installation, then merge the snippet into the matching `config.toml`. Copy `slim-council`, `slim-goal-loop`, and `slim-orchestration` into `$HOME/.agents/skills/` globally or `<project>/.agents/skills/` for one repository. The current source presets contain the six-role Current Role Contract; published packages retain their own historical contracts. Exact historical configurations belong to their historical package version or Git tag. In both scopes, `config_file = "agents/<role>.toml"` resolves relative to the config file that declares the role, as specified by the [Codex Configuration Reference](https://learn.chatgpt.com/docs/config-file/config-reference). Preserve UTF-8 encoding, BOM state, and line endings, and make backups first.
+
+When upgrading manually from a seven-role installation, back up and remove or archive `agents/librarian.toml` outside the active agent discovery path, remove `[agents.librarian]` from the matching `config.toml`, and change role references to `explorer`. Explorer now handles local navigation and external research in read-only mode, including research MCP tools. Review any old Librarian custom instructions or model choices manually; they are not automatically merged. `switch-preset` performs the managed backup, archive, cleanup, and validation for top-level managed files. If a nested retired file such as `agents/legacy/librarian.toml` or `agents/legacy/observer.toml` is found, preview and the pre-write check reject the operation without writes; manually archive it outside the active `agents/` tree before retrying. Nested content is never automatically moved or deleted.
 
 The CLI follows the same layout. Use `--scope global` for the global location or `--scope project` from a project root; use `--codex-home DIR` only when an explicit location is needed.
 
@@ -48,7 +50,7 @@ Do not place inactive legacy presets under `CODEX_HOME/agents/`: Codex recursive
 
 ## Preset lifecycle
 
-The current source supports `openai-5.5`, `openai-5.6`, and `openai-6`, each naming an OpenAI model generation. All generate the same seven-role Current Role Contract; only model and effort mappings differ. `latest`, `recommended`, and commands without `--preset` use `openai-6`. See [Preset lifecycle](docs/preset-lifecycle.md) for the GPT-6 role mappings.
+The current source supports `openai-5.5`, `openai-5.6`, and `openai-6`, each naming an OpenAI model generation. All generate the same six-role Current Role Contract; only model and effort mappings differ. `latest`, `recommended`, and commands without `--preset` use `openai-6`. See [Preset lifecycle](docs/preset-lifecycle.md) for the GPT-6 role mappings.
 
 The exact output identity is `(Package Version, Preset ID)`. Same-generation prompt, policy, role, model, or effort maintenance changes the Package Version without adding a suffix ID. Retired IDs `openai-5.5.1` and `openai-5.6.1` through `openai-5.6.4` fail before writes and direct users to the unsuffixed ID or the corresponding historical package/tag. There is no automatic model fallback.
 
@@ -57,7 +59,7 @@ The exact output identity is `(Package Version, Preset ID)`. Same-generation pro
 Use a general Root Codex agent with `$slim-goal-loop` for goal work. Root owns the user request and final verification; the Skill coordinates Council and Orchestrator as peer child agents when their workflows are useful:
 
 - `council` identifies the expertise needed, selects matching installed custom agents by description, and asks those direct child experts for independent feasibility, risk, and solution perspectives.
-- `orchestrator` receives an agreed approach and implements it through the five fixed Slim specialists: `oracle`, `librarian`, `explorer`, `designer`, and `fixer`.
+- `orchestrator` receives an agreed approach and implements it through the four fixed Slim specialists: `oracle`, `explorer`, `designer`, and `fixer`.
 
 Council and Orchestrator never spawn each other. With `agents.max_depth = 2`, their selected experts are grandchildren of the root and cannot delegate again. Additional domain experts such as backend, security, database, Docker, CI/CD, or UI/UX agents can be installed as normal TOMLs under `.codex/agents/` or `CODEX_HOME/agents/`; Council selects only Root-approved advisory agents from the available descriptions. Council-member TOMLs should use `sandbox_mode = "read-only"`, and hard read-only deliberation also requires the parent turn to run with read-only permissions because Codex reapplies live permission overrides to subagents.
 
@@ -67,7 +69,7 @@ See [Slim Codex architecture](docs/slim-codex-architecture.md) for the runtime g
 
 See [Council expert agents](docs/council-expert-agents.md) for the minimal read-only custom-agent TOML, model inheritance policy, bulk model-update script, and parent-permission limitation.
 
-The source checkout exposes three workflows: `.agents/skills/slim-orchestration/` for five-specialist execution, `.agents/skills/slim-council/` for task-specific expert deliberation, and `.agents/skills/slim-goal-loop/` for Root to coordinate a goal through acceptance. Release packages include all three directories, and `install` or `switch-preset` deploys them to the selected Skill scope. Manual copying remains supported. Start a new Codex task after installation.
+The source checkout exposes three workflows: `.agents/skills/slim-orchestration/` for four-specialist execution, `.agents/skills/slim-council/` for task-specific expert deliberation, and `.agents/skills/slim-goal-loop/` for Root to coordinate a goal through acceptance. Release packages include all three directories, and `install` or `switch-preset` deploys them to the selected Skill scope. Manual copying remains supported. Start a new Codex task after installation.
 
 ### Use Slim Goal Loop
 
@@ -112,7 +114,7 @@ To add another model generation, follow the [Adding a model preset maintenance g
 - `install --preset ID [--scope global|project] [--codex-home DIR] [--skills-home DIR] [--yes]`
 - `switch-preset --preset ID [--scope global|project] [--codex-home DIR] [--skills-home DIR] [--yes]`
 
-`convert --check` is non-mutating and fails when generated agent TOMLs, `config.snippet.toml`, manifests, or aliases differ from the committed snapshots. `validate --preset ID` compares parsed role semantics with the selected generator source; `validate --codex-home DIR` also resolves installed `agents/<role>.toml` paths from that directory's `config.toml` and requires `--skills-home DIR` so the exact packaged managed Skills cannot be skipped silently. Portable role files keep reviewed MCP denylists in `developer_instructions` and emit no partial `mcp_servers` tables, because standalone parsing and parent transport merging make partial or dummy transports invalid. `switch-preset` backs up the config before changing live agents or Skills, archives existing managed role files and managed Skills under `agent-presets/slim-agents-for-codex/`, removes inactive managed roles such as Observer, replaces only the three managed Slim Skills, preserves unrelated custom roles and Skills, and post-validates the installation. These checks do not prove model entitlement or hard MCP isolation. Start a new Codex task after changing agent configuration.
+`convert --check` is non-mutating and fails when generated agent TOMLs, `config.snippet.toml`, manifests, or aliases differ from the committed snapshots. `validate --preset ID` compares parsed role semantics with the selected generator source; `validate --codex-home DIR` also resolves installed `agents/<role>.toml` paths from that directory's `config.toml` and requires `--skills-home DIR` so the exact packaged managed Skills cannot be skipped silently. Explorer has no MCP denylist and remains read-only. Other portable role files keep reviewed MCP denylists in `developer_instructions` and emit no partial `mcp_servers` tables, because standalone parsing and parent transport merging make partial or dummy transports invalid. `switch-preset` backs up the config before changing live agents or Skills, archives existing managed role files and managed Skills under `agent-presets/slim-agents-for-codex/`, removes inactive managed roles such as Observer and Librarian, replaces only the three managed Slim Skills, preserves unrelated custom roles and Skills, and post-validates the installation. These checks do not prove model entitlement or hard MCP isolation. Start a new Codex task after changing agent configuration.
 
 ## Development
 

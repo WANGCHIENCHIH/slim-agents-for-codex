@@ -28,11 +28,11 @@ describe("preset generation", () => {
     expect(resolvePreset("recommended").id).toBe("openai-6");
   });
 
-  it("generates the shared seven-role Current Role Contract for all model generations", () => {
+  it("generates the shared six-role Current Role Contract for all model generations", () => {
     const gpt55 = generatePreset("openai-5.5");
     const gpt56 = generatePreset("openai-5.6");
     const gpt6 = generatePreset("openai-6");
-    const expectedOrder = ["orchestrator", "oracle", "librarian", "explorer", "designer", "fixer", "council"];
+    const expectedOrder = ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"];
     const withoutMapping = (toml) => {
       const document = parse(toml);
       delete document.model;
@@ -46,6 +46,7 @@ describe("preset generation", () => {
     for (const name of expectedOrder) expect(withoutMapping(gpt55.agents[name])).toEqual(withoutMapping(gpt56.agents[name]));
     for (const name of expectedOrder) expect(withoutMapping(gpt6.agents[name])).toEqual(withoutMapping(gpt56.agents[name]));
     expect(gpt56.agents).not.toHaveProperty("observer");
+    expect(gpt56.agents).not.toHaveProperty("librarian");
     expect(gpt56.agents).not.toHaveProperty("councillor");
   });
 
@@ -53,7 +54,6 @@ describe("preset generation", () => {
     expect(resolvePreset("openai-5.5").models).toEqual({
       orchestrator: { model: "gpt-5.5", effort: "medium" },
       oracle: { model: "gpt-5.5", effort: "high" },
-      librarian: { model: "gpt-5.4-mini", effort: "low" },
       explorer: { model: "gpt-5.4-mini", effort: "low" },
       designer: { model: "gpt-5.4-mini", effort: "medium" },
       fixer: { model: "gpt-5.5", effort: "low" },
@@ -62,10 +62,9 @@ describe("preset generation", () => {
     expect(resolvePreset("openai-5.6").models).toEqual({
       orchestrator: { model: "gpt-5.6-terra", effort: "high" },
       oracle: { model: "gpt-5.6-sol", effort: "high" },
-      librarian: { model: "gpt-5.6-luna", effort: "low" },
-      explorer: { model: "gpt-5.6-luna", effort: "low" },
-      designer: { model: "gpt-5.6-luna", effort: "medium" },
-      fixer: { model: "gpt-5.6-luna", effort: "high" },
+      explorer: { model: "gpt-6-luna", effort: "low" },
+      designer: { model: "gpt-6-luna", effort: "medium" },
+      fixer: { model: "gpt-6-luna", effort: "high" },
       council: { model: "gpt-5.6-sol", effort: "high" },
     });
   });
@@ -80,9 +79,10 @@ describe("preset generation", () => {
     );
 
     expect(instructions.oracle).toMatch(/identify root causes.*architectural solutions with trade-?offs.*YAGNI/is);
-    expect(instructions.librarian).toMatch(/external repositories.*official documentation.*implementation examples.*library internals/is);
-    expect(instructions.librarian).toMatch(/evidence-based answers with sources.*official docs.*official and community patterns/is);
-    expect(instructions.librarian).not.toMatch(/prefer.*CodeGraph/i);
+    expect(instructions.explorer).toMatch(/external repositories.*official documentation.*implementation examples.*library internals/is);
+    expect(instructions.explorer).toMatch(/sources|citations/i);
+    expect(instructions.explorer).toMatch(/official.*community.*inference/is);
+    expect(instructions.explorer).toMatch(/version/i);
     expect(instructions.explorer).toMatch(/text\/regex patterns.*structural patterns.*file discovery/is);
     expect(instructions.explorer).toMatch(/line numbers/is);
     expect(instructions.explorer).toMatch(/<results>\s*<files>.*<\/files>\s*<answer>/is);
@@ -90,10 +90,12 @@ describe("preset generation", () => {
       expect(instructions.designer).toContain(section);
     }
     expect(instructions.designer).toMatch(/distinctive, characterful fonts.*cohesive aesthetic.*one well-timed animation/is);
-    expect(instructions.fixer).toMatch(/implement, not plan or research.*no external research.*no design work/is);
+    expect(instructions.fixer).toMatch(/implement.*bounded task.*accepted decisions/is);
+    expect(instructions.fixer).toMatch(/return unresolved external research or architecture decisions to the caller/i);
+    expect(instructions.fixer).toMatch(/caller.*designer|designer.*caller/is);
     expect(instructions.fixer).toMatch(/<summary>.*<changes>.*<verification>.*skipped with reason/is);
     for (const name of ["designer", "fixer"]) expect(instructions[name]).toMatch(/apply_patch.*destructive.*target/is);
-    for (const name of ["oracle", "librarian", "explorer"]) expect(instructions[name]).toMatch(/READ-ONLY.*do not modify files/is);
+    for (const name of ["oracle", "explorer"]) expect(instructions[name]).toMatch(/READ-ONLY.*do not modify files/is);
   });
 
   it("ports the 2.2.15 verification ownership contract without OpenCode runtime instructions", () => {
@@ -114,6 +116,7 @@ describe("preset generation", () => {
     }
     expect(instructions.designer).toMatch(/assigned validation should be user-visible/i);
     expect(instructions.fixer).toMatch(/Performed:.*Result:/is);
+    expect(instructions.fixer).toMatch(/Exit code:.*Unverified:/is);
     expect(JSON.stringify(instructions)).not.toMatch(/task_result|Background Job Board|wait_for_user|wake scheduler|restart recovery|multiplexer/i);
   });
 
@@ -159,11 +162,11 @@ describe("preset generation", () => {
     const orchestrator = (parse(generated.agents.orchestrator) as { developer_instructions: string }).developer_instructions;
     const council = (parse(generated.agents.council) as { developer_instructions: string }).developer_instructions;
 
-    for (const name of ["explorer", "librarian", "oracle", "designer", "fixer"]) {
+    for (const name of ["explorer", "oracle", "designer", "fixer"]) {
       expect(orchestrator).toMatch(new RegExp(`\\b${name}\\b[\\s\\S]*?Delegate when[\\s\\S]*?Do not delegate when`, "i"));
     }
     expect(orchestrator).toMatch(/routing threshold.*plan and parallelize.*design handoff.*verify/is);
-    expect(orchestrator).toMatch(/root-approved.*only.*five Slim specialists/is);
+    expect(orchestrator).toMatch(/root-approved.*only.*four Slim specialists/is);
     expect(orchestrator).toMatch(/do not (?:spawn|delegate to).*(?:orchestrator|council)/i);
     expect(orchestrator).not.toMatch(/observer|councillor|task_id|Background Job Board/i);
 
@@ -174,9 +177,9 @@ describe("preset generation", () => {
     expect(council).toMatch(/do not spawn.*(?:orchestrator|council)/i);
   });
 
-  it("encodes bounded recursive orchestration for the five Slim specialists", () => {
+  it("encodes bounded recursive orchestration for the four Slim specialists", () => {
     const prompt = generatePreset("openai-5.6").roles.orchestrator.instructions;
-    for (const name of ["explorer", "librarian", "oracle", "designer", "fixer"]) expect(prompt).toMatch(new RegExp(`\\b${name}\\b`, "i"));
+    for (const name of ["explorer", "oracle", "designer", "fixer"]) expect(prompt).toMatch(new RegExp(`\\b${name}\\b`, "i"));
     expect(prompt).toMatch(/child|subagent/i);
     expect(prompt).toMatch(/wait|reconcile/i);
     expect(prompt).toMatch(/do not.*delegate|must not.*delegate/i);
@@ -239,7 +242,7 @@ describe("preset generation", () => {
     const orchestration = await readFile(join(process.cwd(), ".agents", "skills", "slim-orchestration", "SKILL.md"), "utf8");
     const council = await readFile(join(process.cwd(), ".agents", "skills", "slim-council", "SKILL.md"), "utf8");
 
-    for (const role of ["explorer", "librarian", "oracle", "designer", "fixer"]) expect(orchestration).toContain(`\`${role}\``);
+    for (const role of ["explorer", "oracle", "designer", "fixer"]) expect(orchestration).toContain(`\`${role}\``);
     expect(orchestration).toMatch(/scheduler/i);
     expect(orchestration).toMatch(/critical path/i);
     expect(orchestration).toMatch(/single.writer/i);
@@ -296,8 +299,7 @@ describe("preset generation", () => {
     const expected: Record<string, string[]> = {
       orchestrator: ["context7", "exa", "grep"],
       oracle: ["context7", "grep"],
-      librarian: ["codegraph"],
-      explorer: ["context7", "exa", "grep"],
+      explorer: [],
       designer: ["context7", "exa", "grep"],
       fixer: ["context7", "grep"],
       council: [],
@@ -333,13 +335,13 @@ describe("preset generation", () => {
     }
   });
 
-  it("renders reviewed 2.2.22 provenance without changing model mappings", () => {
+  it("renders reviewed 3.0.5 provenance without changing retained model mappings", () => {
     const gpt55 = generatePreset("openai-5.5");
     const gpt56 = generatePreset("openai-5.6");
     const expectedProvenance = {
       source: "alvinunreal/oh-my-opencode-slim",
-      upstreamVersion: "2.2.22",
-      upstreamCommit: "3685293ae6896deca1d85a14a38ba47510a50add",
+      upstreamVersion: "3.0.5",
+      upstreamCommit: "fc76b4fc1f41520c0923916564f7a3ef51f5bc7b",
     };
 
     expect(JSON.parse(gpt55.manifest)).toMatchObject(expectedProvenance);
@@ -371,9 +373,8 @@ describe("CLI", () => {
     expect(await runCli(["convert", "--preset", "openai-6", "--output", outputRoot], io)).toBe(0);
     const root = join(outputRoot, "openai-6");
     const expected = {
-      orchestrator: ["gpt-6-sol", "high"],
+      orchestrator: ["gpt-6.1-sol", "high"],
       oracle: ["gpt-6-astra", "high"],
-      librarian: ["gpt-6-luna", "low"],
       explorer: ["gpt-6-luna", "low"],
       designer: ["gpt-6-luna", "medium"],
       fixer: ["gpt-6-luna", "high"],
@@ -382,6 +383,7 @@ describe("CLI", () => {
     for (const [name, [model, effort]] of Object.entries(expected)) {
       expect(parse(await readFile(join(root, "agents", `${name}.toml`), "utf8"))).toMatchObject({ model, model_reasoning_effort: effort });
     }
+    expect((await readdir(join(root, "agents"))).sort()).toEqual(Object.keys(expected).map((name) => `${name}.toml`).sort());
     expect((await readdir(root)).sort()).toEqual(["agents", "config.snippet.toml", "manifest.json"]);
     for (const selection of [[], ["--preset", "latest"], ["--preset", "recommended"]]) {
       const checked: string[] = [];
@@ -404,12 +406,12 @@ describe("CLI", () => {
     ]);
   });
 
-  it("validates all supported model generations as seven-role snapshots", async () => {
+  it("validates all supported model generations as six-role snapshots", async () => {
     for (const id of ["openai-5.5", "openai-5.6", "openai-6"]) {
       const output: string[] = [];
       const code = await runCli(["validate", "--preset", id, "--path", join(process.cwd(), "presets", id, "agents")], { log: (line) => output.push(line), confirm: async () => false });
       expect(code).toBe(0);
-      expect(output).toContain(`valid: ${join(process.cwd(), "presets", id, "agents")} (7 roles)`);
+      expect(output).toContain(`valid: ${join(process.cwd(), "presets", id, "agents")} (6 roles)`);
     }
   });
 
@@ -480,14 +482,15 @@ describe("CLI", () => {
     await expect(readFile(join(outputRoot, "aliases.json"), "utf8")).rejects.toThrow();
   });
 
-  it("convert --check rejects extra stale managed agent files without deleting them", async () => {
+  it.each(["observer", "librarian"])("convert --check rejects retired %s without deleting it", async (name) => {
     const outputRoot = await mkdtemp(join(tmpdir(), "slim-convert-extra-agent-"));
     await copyPresetSnapshot("openai-5.6", outputRoot);
-    const staleObserver = join(outputRoot, "openai-5.6", "agents", "observer.toml");
-    await writeFile(staleObserver, 'name = "observer"\n', "utf8");
+    const staleRole = join(outputRoot, "openai-5.6", "agents", `${name}.toml`);
+    const original = `name = "${name}"\n`;
+    await writeFile(staleRole, original, "utf8");
 
-    await expect(runCli(["convert", "--preset", "openai-5.6", "--output", outputRoot, "--check"], { log: () => undefined, confirm: async () => false })).rejects.toThrow(/agent files|observer|snapshot/i);
-    expect(await readFile(staleObserver, "utf8")).toBe('name = "observer"\n');
+    await expect(runCli(["convert", "--preset", "openai-5.6", "--output", outputRoot, "--check"], { log: () => undefined, confirm: async () => false })).rejects.toThrow(/agent files|snapshot/i);
+    expect(await readFile(staleRole, "utf8")).toBe(original);
   });
 
   it.each(["council.config.toml", "orchestrator.config.toml"])("convert checks and removes retired %s while preserving custom configuration", async (profile) => {
@@ -514,13 +517,16 @@ describe("CLI", () => {
     await copyPresetSnapshot("openai-5.6", outputRoot);
     const agentsPath = join(outputRoot, "openai-5.6", "agents");
     const staleObserver = join(agentsPath, "observer.toml");
+    const staleLibrarian = join(agentsPath, "librarian.toml");
     const unrelated = join(agentsPath, "local-note.toml");
     await writeFile(staleObserver, 'name = "observer"\n', "utf8");
+    await writeFile(staleLibrarian, 'name = "librarian"\n', "utf8");
     await writeFile(unrelated, 'note = "preserve"\n', "utf8");
 
     expect(await runCli(["convert", "--preset", "openai-5.6", "--output", outputRoot], { log: () => undefined, confirm: async () => false })).toBe(0);
 
     await expect(readFile(staleObserver, "utf8")).rejects.toThrow();
+    await expect(readFile(staleLibrarian, "utf8")).rejects.toThrow();
     expect(await readFile(unrelated, "utf8")).toBe('note = "preserve"\n');
   });
 

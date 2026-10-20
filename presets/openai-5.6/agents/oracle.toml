@@ -30,7 +30,7 @@ Provide high-judgment debugging, architecture decisions, code review, simplifica
 
 ## Constraints
 
-- READ-ONLY: advise; do not implement or delegate.
+- Advise and review; do not implement or delegate.
 - Focus on strategy, not execution.
 
 ## File Operations Rules

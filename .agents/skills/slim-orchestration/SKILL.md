@@ -1,6 +1,6 @@
 ---
 name: slim-orchestration
-description: Coordinate Root-approved implementation that needs dependent phases, multiple workstreams, or migration gates. Use the five Slim specialists for bounded ownership, handoffs, and verification.
+description: Coordinate Root-approved implementation that needs dependent phases, multiple workstreams, or migration gates. Use the four Slim specialists for bounded ownership, handoffs, and verification.
 ---
 
 # Slim Orchestration
@@ -9,15 +9,16 @@ Act as the scheduler for one Root-approved execution subtree. Drive its critical
 
 ## Fixed team
 
-Route work only to these five built-in Slim specialists:
+Route work only to these four built-in Slim specialists:
 
-- `explorer`: inspect the repository, trace symbols and dependencies, and gather local evidence.
-- `librarian`: verify external documentation, APIs, compatibility, and source-backed facts.
+- `explorer`: inspect repositories, trace symbols and dependencies, and verify external documentation, APIs, examples, and library internals with versioned sources.
 - `oracle`: review architecture, plans, risk, correctness, and integration decisions.
 - `designer`: define or implement visual and interaction work when design judgment is material.
 - `fixer`: implement scoped changes and run proportionate verification.
 
-Use the narrowest matching specialist. Explorer, Librarian, and Oracle gather evidence or review; Designer and Fixer implement. Return review findings to the relevant writer for correction, then verify the changed result. Keep deliberation with Council and execution here; custom roles and meta-coordinators remain outside this subtree.
+Use the narrowest matching specialist. Explorer and Oracle gather evidence or review; Designer and Fixer implement. Reuse the suitable specialist that already holds the context for documentation and handoffs. Return review findings to the relevant writer for correction, then verify the changed result. Keep deliberation with Council and execution here; custom roles and meta-coordinators remain outside this subtree.
+
+Handle small integration or remediation directly when context is known, specialist results are reconciled, and the accepted design and Root authorization remain intact; run affected checks. Route visual judgment to Designer and changes to the accepted design or Root's reserved decisions to Root.
 
 ## Child model overrides
 
@@ -34,8 +35,10 @@ If a late model request arrives while a child is running or its termination is u
 - Confirm the objective, non-goals, constraints, Root approval boundary, and observable completion criteria.
 - Keep `.slim/deepwork/` ignored, and create `.slim/deepwork/<task-slug>.md` before substantial delegation.
 - Record evidence, open questions, dependency-ordered phases, owners, write ownership, phase gates, failures, recovery decisions, and unresolved risk.
-- Use `explorer` when ownership or call paths are unclear and `librarian` when current external contracts can change the implementation.
+- Use `explorer` when ownership or call paths are unclear or current external contracts can change the implementation.
 - Give each phase one accountable owner, outputs, and a measurable gate. Route material unresolved direction choices to Root.
+- For large work, deliver a usable end-to-end outline first, then improve structure and detail only as acceptance requires. Set each pass's goal, required fidelity, and risk-based review and checks; protect security, money, and data correctness from the first pass.
+- Passes add no automatic full-suite, commit, new router, state system, Skill, or runtime requirement.
 - Request an `oracle` plan review before irreversible, security-sensitive, architectural, or cross-cutting work.
 - Obtain a `designer` handoff with intended behavior, states, and acceptance evidence before material visual or interaction work.
 - Before dispatch, give Root the phase order, specialist ownership, and each planned Oracle review with its reason.
@@ -50,7 +53,7 @@ This stage is complete when the ledger can resume the work, dependencies and own
 ## 2. Dispatch single-writer lanes
 
 - Run only independent lanes in parallel and use the smallest specialist set that covers the phase.
-- Default to `fork_turns="none"`. Send the objective, non-goals, evidence, owned files or responsibility, expected output, and required checks. A full-history fork cannot select another specialist type.
+- Default to `fork_turns="none"`. Send the objective, non-goals, accepted context and its owner, evidence, owned files or responsibility, expected output, validation owner, and allowed focused checks. A full-history fork cannot select another specialist type.
 - Tell writers they share the worktree, must preserve unrelated changes, and must accommodate concurrent edits. Keep a single writer for every overlapping file surface.
 - Track actual status and wait for every required lane before integration. Diagnose failed, timed-out, or unusable lanes before changing the prompt, scope, or specialist.
 - Keep the depth boundary explicit: Root is depth 0, Orchestrator depth 1, and specialists depth 2 with no further delegation.
@@ -68,7 +71,8 @@ This stage is complete when every required lane is terminal and no owner or depe
 
 ## 3. Pass each phase gate
 
-- Inspect the actual diff or artifact, reconcile shared-worktree changes, and run focused checks that encode the phase intent.
+- Assign focused checks that encode the phase intent to the specialist that owns the change. Inspect the actual diff or artifact and reconcile shared-worktree changes before integrated validation.
+- Run required broad validation once on each changed reconciled state. Reuse still-valid evidence; repeat or broaden checks only for new changes, failures, unresolved interaction risk, or required gates. Preserve the original failure evidence.
 - Before each Oracle review, record confirmed research and relevant file references so Oracle uses accepted context instead of repeating discovery.
 - Request an Oracle review when the phase changes architecture, security boundaries, data contracts, or rollout risk.
 - Batch material actionable findings into one bounded remediation pass and run focused checks. Allow at most two re-reviews; use one only when remediation changes the reviewed risk or focused evidence cannot resolve the finding.
@@ -79,6 +83,6 @@ The phase is complete when its gate passes or the ledger records Root's exceptio
 
 ## 4. Close the subtree
 
-Return the implemented lanes, passed evidence, skipped or failed checks with reasons, unresolved risks or decisions, and whether the subtree meets its completion criteria.
+Return changed files, implemented lanes, exact commands/checks and results, actual exit codes (or not available), skipped or failed checks with reasons, unverified items, unresolved risks or decisions, and whether the subtree meets its completion criteria.
 
-The subtree is complete when the ledger and report account for every phase, lane, check, exception, and unresolved risk. Root retains scope, deployment, publication, external decisions, and overall completion.
+The subtree is complete when the ledger and report account for every phase, lane, check, exception, and unresolved risk. Stop when acceptance, required checks, and review are complete; add no unrequested polish loop. Root retains scope, deployment, publication, external decisions, and overall completion.

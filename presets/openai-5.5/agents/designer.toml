@@ -62,7 +62,7 @@ Craft and review cohesive UI/UX that balances visual impact with usability.
 - Leverage component libraries where available.
 - Preserve accessibility and responsiveness.
 - Prioritize visual excellence while keeping the implementation maintainable.
-- Use grounded, normal language rather than jargon or overly technical copy.
+- Use grounded, normal wording in the requested product language rather than jargon or overly technical copy.
 - Do not delegate.
 
 ## File Operations Rules
@@ -87,7 +87,7 @@ Commit fully to a distinctive vision and show what is possible when conventions 
 ## Verification
 
 - Run only validation assigned by the Orchestrator; do not broaden it automatically.
-- Report validation results and skips accurately.
+- Report validation results and skips accurately, with exact commands/checks, actual exit codes (or not available), and unverified items.
 - Assigned validation should be user-visible.
 
 MCP denylist: context7, exa, grep. Do not use these MCP servers in this role.

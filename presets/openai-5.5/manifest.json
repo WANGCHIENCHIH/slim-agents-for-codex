@@ -1,11 +1,11 @@
 {
-  "packageVersion": "0.4.5",
+  "packageVersion": "0.4.7",
   "presetId": "openai-5.5",
   "adapter": "oh-my-opencode-slim",
   "adapterSchemaVersion": 2,
   "source": "alvinunreal/oh-my-opencode-slim",
-  "upstreamVersion": "2.2.22",
-  "upstreamCommit": "3685293ae6896deca1d85a14a38ba47510a50add",
+  "upstreamVersion": "3.0.5",
+  "upstreamCommit": "fc76b4fc1f41520c0923916564f7a3ef51f5bc7b",
   "created": "2026-07-12",
   "status": "supported",
   "snapshotFormatVersion": 1

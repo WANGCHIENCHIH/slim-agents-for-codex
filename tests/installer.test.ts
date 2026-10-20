@@ -282,23 +282,23 @@ describe("safe installation", () => {
     await expect(access(`${configPath}.tmp-${process.pid}`)).rejects.toThrow();
   });
 
-  it("rejects managed agent drift after preview without changing installation paths", async () => {
+  it.each(["observer", "librarian"])("rejects managed %s drift after preview without changing installation paths", async (name) => {
     const home = await mkdtemp(join(tmpdir(), "slim-preview-agent-drift-"));
     const configPath = join(home, "config.toml");
     const skillsHome = join(home, "skills");
-    const config = '[agents]\nmax_threads = 6\nmax_depth = 1\n\n[agents.observer]\ndescription = "Retired managed observer"\nconfig_file = "agents/observer.toml"\n';
+    const config = `[agents]\nmax_threads = 6\nmax_depth = 1\n\n[agents.${name}]\ndescription = "Retired managed role"\nconfig_file = "agents/${name}.toml"\n`;
     await writeFile(configPath, config, "utf8");
     await mkdir(join(home, "agents"));
-    await writeFile(join(home, "agents", "observer.toml"), 'name = "observer"\n', "utf8");
+    await writeFile(join(home, "agents", `${name}.toml`), `name = "${name}"\n`, "utf8");
 
     const preview = await previewInstall({ codexHome: home, skillsHome, preset: "openai-5.6", mode: "switch" });
     const drifted = 'name = "changed-after-preview"\n';
-    await writeFile(join(home, "agents", "observer.toml"), drifted, "utf8");
+    await writeFile(join(home, "agents", `${name}.toml`), drifted, "utf8");
 
     await expect(installPreset(preview)).rejects.toThrow(/preview.*drift|agent.*changed/i);
 
     expect(await readFile(configPath, "utf8")).toBe(config);
-    expect(await readFile(join(home, "agents", "observer.toml"), "utf8")).toBe(drifted);
+    expect(await readFile(join(home, "agents", `${name}.toml`), "utf8")).toBe(drifted);
     await expect(access(skillsHome)).rejects.toThrow();
     await expect(access(preview.backupPath!)).rejects.toThrow();
     await expect(access(preview.archivePath)).rejects.toThrow();
@@ -344,7 +344,7 @@ describe("safe installation", () => {
     expect(output).toContain("backup: none (new config)");
     expect(output).toContain("preset: latest -> openai-6");
     expect(output).toContain(`skills: ${skillsHome}`);
-    expect(output).toContain(`valid installation: ${home} (7 roles)`);
+    expect(output).toContain(`valid installation: ${home} (6 roles)`);
     expect(output).toContain(`valid skills: ${skillsHome} (3 skills)`);
     expect(output).toContain(`installed openai-6 at ${join(home, "agents")}`);
     expect(await runCli(["validate", "--codex-home", home, "--skills-home", skillsHome], { log: () => undefined, confirm: async () => false })).toBe(0);
@@ -427,7 +427,7 @@ describe("safe installation", () => {
     });
 
     expect(code).toBe(0);
-    expect(output).toContain(`valid installation: ${home} (7 roles)`);
+    expect(output).toContain(`valid installation: ${home} (6 roles)`);
     expect(output).toContain(`valid skills: ${skillsHome} (3 skills)`);
     expect(await readFile(join(home, "config.toml"), "utf8")).not.toContain("[agents.observer]");
   });
@@ -476,7 +476,7 @@ describe("safe installation", () => {
     })).rejects.toThrow(/slim-council|skill.*drift/i);
   });
 
-  it("switches an existing eight-role managed installation and archives Observer", async () => {
+  it.each([false, true])("archives retired roles and preserves original content when switch validation fails: %s", async (failValidation) => {
     const home = await mkdtemp(join(tmpdir(), "slim-switch-"));
     await mkdir(join(home, "agents"));
     await writeFile(
@@ -488,24 +488,80 @@ describe("safe installation", () => {
 
     await installPreset(await previewInstall({ codexHome: home, preset: "openai-5.6" }));
     const configPath = join(home, "config.toml");
-    await writeFile(configPath, `${await readFile(configPath, "utf8")}\n[agents.observer]\ndescription = "Retired managed observer"\nconfig_file = "agents/observer.toml"\n`, "utf8");
-    await writeFile(join(home, "agents", "observer.toml"), 'name = "observer"\n', "utf8");
+    const retired = ["librarian", "observer"];
+    await writeFile(configPath, `\uFEFF${await readFile(configPath, "utf8")}${retired.map((name) => `\n[agents.${name}]\ndescription = "Retired managed role"\nconfig_file = "agents/${name}.toml"\n`).join("")}`.replaceAll("\n", "\r\n"), "utf8");
+    const originalConfig = await readFile(configPath);
+    const originalRoles = Object.fromEntries(retired.map((name) => [name, Buffer.from(`\uFEFFname = "${name}"\r\nmodel = "custom-model"\r\ndeveloper_instructions = "Keep original guidance"\r\n`, "utf8")]));
+    for (const name of retired) await writeFile(join(home, "agents", `${name}.toml`), originalRoles[name]);
+    const customSkill = join(home, "skills", "custom-skill", "SKILL.md");
+    await mkdir(dirname(customSkill), { recursive: true });
+    await writeFile(customSkill, "custom skill\n", "utf8");
 
     await expect(previewInstall({ codexHome: home, preset: "openai-5.6" })).rejects.toThrow(/Existing role conflict/);
 
     const preview = await previewInstall({ codexHome: home, preset: "openai-5.6", mode: "switch" });
-    expect(preview.inactiveManagedFiles).toContain("observer.toml");
+    expect(preview.inactiveManagedFiles).toEqual(["librarian.toml", "observer.toml"]);
     expect(preview.archivePath).toContain(join("agent-presets", "slim-agents-for-codex"));
-    await installPreset(preview);
+    expect(await readFile(configPath)).toEqual(originalConfig);
+    await expect(access(preview.archivePath)).rejects.toThrow();
+    await expect(access(preview.backupPath!)).rejects.toThrow();
+    if (failValidation) {
+      preview.files.orchestrator = preview.files.orchestrator.replace('name = "orchestrator"', 'name = "drifted"');
+      await expect(installPreset(preview)).rejects.toMatchObject({ rollback: "complete" });
+      expect(await readFile(configPath)).toEqual(originalConfig);
+    } else {
+      await installPreset(preview);
+    }
+    expect(await readFile(preview.backupPath!)).toEqual(originalConfig);
+    for (const name of retired) {
+      expect(await readFile(join(preview.archivePath, `${name}.toml`))).toEqual(originalRoles[name]);
+      if (failValidation) expect(await readFile(join(home, "agents", `${name}.toml`))).toEqual(originalRoles[name]);
+      else await expect(access(join(home, "agents", `${name}.toml`))).rejects.toThrow();
+    }
+    expect(await readFile(customSkill, "utf8")).toBe("custom skill\n");
 
     const config = await readFile(join(home, "config.toml"), "utf8");
-    expect(config).not.toContain("[agents.observer]");
+    for (const name of retired) expect(config.includes(`[agents.${name}]`)).toBe(failValidation);
     expect(config.match(/^\[agents\.orchestrator\]$/gm)).toHaveLength(1);
     expect(config).toContain("[agents.backend-advisor]");
     expect(await readFile(join(home, "agents", "backend-advisor.toml"), "utf8")).toContain('name = "backend-advisor"');
-    await expect(access(join(home, "agents", "observer.toml"))).rejects.toThrow();
-    expect(await readFile(join(preview.archivePath, "observer.toml"), "utf8")).toContain('name = "observer"');
     expect(await readFile(join(home, "agents", "orchestrator.toml"), "utf8")).toContain('name = "orchestrator"');
+  });
+
+  it.each(["librarian.toml", "observer.toml", "legacy/librarian.toml", "legacy/observer.toml"])("rejects orphan retired %s files without changing custom content", async (file) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-retired-validation-"));
+    const skillsHome = join(home, "skills");
+    await installPreset(await previewInstall({ codexHome: home, skillsHome, preset: "openai-5.6" }));
+    const retiredPath = join(home, "agents", file);
+    const customPath = join(home, "agents", "custom.toml");
+    await writeFile(customPath, 'name = "custom"\n', "utf8");
+    await mkdir(dirname(retiredPath), { recursive: true });
+    await writeFile(retiredPath, 'name = "retired"\n', "utf8");
+    const configBefore = await readFile(join(home, "config.toml"));
+    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome], {
+      log: () => undefined, confirm: async () => false,
+    })).rejects.toThrow(/retired managed.*file/i);
+    expect(await readFile(join(home, "config.toml"))).toEqual(configBefore);
+    expect(await readFile(retiredPath, "utf8")).toBe('name = "retired"\n');
+    expect(await readFile(customPath, "utf8")).toBe('name = "custom"\n');
+  });
+
+  it.each(["preview", "apply"])("rejects nested retired roles before %s mutates the installation", async (stage) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-nested-retired-"));
+    await installPreset(await previewInstall({ codexHome: home, preset: "openai-5.6" }));
+    const preview = await previewInstall({ codexHome: home, preset: "openai-5.6", mode: "switch" });
+    const configBefore = await readFile(join(home, "config.toml"));
+    const retiredPath = join(home, "agents", "legacy", "librarian.toml");
+    const original = 'name = "librarian"\n# preserve manual copy\n';
+    await mkdir(dirname(retiredPath));
+    await writeFile(retiredPath, original, "utf8");
+
+    if (stage === "preview") await expect(previewInstall(preview.request)).rejects.toThrow(/retired.*agent file.*move.*outside/is);
+    else await expect(installPreset(preview)).rejects.toThrow(/retired.*agent file.*move.*outside/is);
+    expect(await readFile(join(home, "config.toml"))).toEqual(configBefore);
+    expect(await readFile(retiredPath, "utf8")).toBe(original);
+    await expect(access(preview.backupPath!)).rejects.toThrow();
+    await expect(access(preview.archivePath)).rejects.toThrow();
   });
 
   it("switches from GPT-5.6 to GPT-6 by default and post-validates the installation", async () => {
@@ -523,7 +579,7 @@ describe("safe installation", () => {
     expect(code).toBe(0);
     expect(output).toContain("preset: latest -> openai-6");
     expect(output).toContain(`installed openai-6 at ${join(home, "agents")}`);
-    expect(output).toContain(`valid installation: ${home} (7 roles)`);
+    expect(output).toContain(`valid installation: ${home} (6 roles)`);
     expect(output.some((line) => line.startsWith("archive: "))).toBe(true);
     expect(await readFile(join(home, "config.toml"), "utf8")).not.toContain("[agents.observer]");
     await expect(access(join(home, "agents", "observer.toml"))).rejects.toThrow();

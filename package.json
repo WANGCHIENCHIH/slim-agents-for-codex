@@ -16,7 +16,7 @@
   },
   "bin": { "slim-agents-codex": "dist/cli.js" },
   "files": ["dist", "presets", ".agents/skills/slim-orchestration", ".agents/skills/slim-council", ".agents/skills/slim-goal-loop", "docs/adding-a-preset.md", "docs/adding-a-preset.zh-TW.md", "docs/preset-lifecycle.md", "docs/slim-codex-architecture.md", "docs/council-expert-agents.md", "README.md", "README.zh-TW.md", "LICENSE", "NOTICE.md"],
-  "engines": { "node": ">=20" },
+  "engines": { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -25,11 +25,11 @@
     "pack:check": "npm pack --dry-run --json",
     "pack:smoke": "node scripts/smoke-package.mjs"
   },
-  "dependencies": { "smol-toml": "1.7.0" },
+  "dependencies": { "smol-toml": "1.9.1" },
   "devDependencies": {
     "@types/node": "26.1.1",
     "typescript": "7.0.2",
-    "vitest": "4.1.10"
+    "vitest": "4.1.12"
   },
   "license": "MIT"
 }

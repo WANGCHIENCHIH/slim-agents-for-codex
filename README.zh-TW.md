@@ -134,7 +134,7 @@ npm pack --dry-run
 npm run pack:smoke
 ```
 
-需要 Node.js 20 或更新版本。建置後執行 `pack:smoke`，會打包目前 checkout、安裝到暫存目錄，並驗證 recommended preset 與三個受管 Skills。CI 會在 push 與 pull request 執行；release 使用相同指令加上 `-- path/to/package.tgz`，驗證實際要發布的封裝檔。此檢查不代表已驗證 Codex 模型存取或代理執行行為。
+需要 Node.js 22.x 的 22.23.4 以上、24.x 的 24.22.1 以上，或 26.12.1 以上版本；建議使用 Node.js 24 LTS。這些最低版本已包含 [2026 年 10 月安全修補](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)。建置後執行 `pack:smoke`，會打包目前 checkout、安裝到暫存目錄，並驗證 recommended preset 與三個受管 Skills。CI 會在 push 與 pull request 執行；release 使用相同指令加上 `-- path/to/package.tgz`，驗證實際要發布的封裝檔。此檢查不代表已驗證 Codex 模型存取或代理執行行為。
 
 ## 維護狀態
 

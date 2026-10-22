@@ -127,7 +127,7 @@ npm pack --dry-run
 npm run pack:smoke
 ```
 
-Requires Node.js 20 or newer. After building, `pack:smoke` packs the checkout, installs it into a temporary directory, and validates the recommended preset and all three managed Skills. CI runs it on pushes and pull requests; release validation uses the same command with `-- path/to/package.tgz` to check the exact release archive. This does not verify live Codex model access or agent behavior.
+Requires Node.js 22.23.4+ on 22.x, 24.22.1+ on 24.x, or 26.12.1+ on 26 and newer; Node.js 24 LTS is recommended. These minimums include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). After building, `pack:smoke` packs the checkout, installs it into a temporary directory, and validates the recommended preset and all three managed Skills. CI runs it on pushes and pull requests; release validation uses the same command with `-- path/to/package.tgz` to check the exact release archive. This does not verify live Codex model access or agent behavior.
 
 ## Maintenance status
 

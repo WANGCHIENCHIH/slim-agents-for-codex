@@ -1,5 +1,5 @@
 {
-  "packageVersion": "0.4.8",
+  "packageVersion": "0.4.9",
   "presetId": "openai-5.6",
   "adapter": "oh-my-opencode-slim",
   "adapterSchemaVersion": 2,

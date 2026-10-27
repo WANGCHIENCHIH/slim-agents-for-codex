@@ -24,7 +24,7 @@ slim-agents-codex install --preset openai-6 --scope global
 
 ### 從原始碼執行
 
-已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.8`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
+已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.9`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
 
 ```bash
 npm ci
@@ -37,6 +37,8 @@ node dist/cli.js install --preset openai-6
 若已有安裝，請改用 `node dist/cli.js switch-preset --preset openai-6`，先封存再替換受管 agents 與 Skills。
 
 `install` 寫入前會顯示實際解析出的 Preset ID、設定檔路徑、Skill 路徑與備份路徑，並要求確認；它會同時安裝選定的 agent preset 與三個受管 Slim Skills。`--scope global` 使用 `CODEX_HOME`（或 `~/.codex`）及 `$HOME/.agents/skills`，`--scope project` 使用目前專案的 `.codex` 及 `.agents/skills`；明確提供的 `--codex-home PATH`、`--skills-home PATH` 會覆寫對應目標。只有在明確需要非互動式安裝時才使用 `--yes`。
+
+既有 config 需要一個 `[agents]` table。若省略 `max_threads` 或 `max_depth`，安裝器會分別補入 `6` 與 `2`，保留其他設定；明確指定的不支援值會在寫入前被拒絕。
 
 ## 手動安裝
 
@@ -135,6 +137,8 @@ npm run pack:smoke
 ```
 
 需要 Node.js 22.x 的 22.23.4 以上、24.x 的 24.22.1 以上，或 26.12.1 以上版本；建議使用 Node.js 24 LTS。這些最低版本已包含 [2026 年 10 月安全修補](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)。建置後執行 `pack:smoke`，會打包目前 checkout、安裝到暫存目錄，並驗證 recommended preset 與三個受管 Skills。CI 會在 push 與 pull request 執行；release 使用相同指令加上 `-- path/to/package.tgz`，驗證實際要發布的封裝檔。此檢查不代表已驗證 Codex 模型存取或代理執行行為。
+
+真實委派、缺少輸入回報與文件責任可依[行為 smoke 評測](docs/behavior-evaluation.md)的三組固定案例執行。程序要求可觀察的工具證據；登入不可用或 trace 不足時，行為結果維持未驗證。
 
 ## 維護狀態
 

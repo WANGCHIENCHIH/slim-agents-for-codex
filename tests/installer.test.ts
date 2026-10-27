@@ -83,6 +83,143 @@ describe("safe installation", () => {
     expect(await readFile(join(home, "agents", "council.toml"), "utf8")).toContain('name = "council"');
   });
 
+  it("installs into an existing config whose [agents] table omits optional controls", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-codex-missing-controls-install-"));
+    const skillsHome = join(home, "skills");
+    const configPath = join(home, "config.toml");
+    const customAgent = join(home, "agents", "backend-advisor.toml");
+    const customSkill = join(skillsHome, "custom-skill", "SKILL.md");
+    await mkdir(dirname(customAgent), { recursive: true });
+    await mkdir(dirname(customSkill), { recursive: true });
+    await writeFile(
+      configPath,
+      '\uFEFFmodel = "existing"\r\n\r\n[agents]\r\nenabled = true\r\n\r\n[agents.backend-advisor]\r\ndescription = "Custom advisor"\r\nconfig_file = "agents/backend-advisor.toml"\r\n',
+      "utf8",
+    );
+    await writeFile(customAgent, 'name = "backend-advisor"\r\n', "utf8");
+    await writeFile(customSkill, "custom skill\r\n", "utf8");
+
+    const output: string[] = [];
+    const code = await runCli(["install", "--preset", "openai-6", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
+      log: (line) => output.push(line),
+      confirm: async () => false,
+    });
+
+    expect(code, output.join("\n")).toBe(0);
+    const installed = await readFile(configPath, "utf8");
+    expect(installed.startsWith("\uFEFF")).toBe(true);
+    expect(installed.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(installed).toContain('model = "existing"');
+    expect(installed).toContain("enabled = true");
+    expect(installed).toContain("max_threads = 6");
+    expect(installed).toContain("max_depth = 2");
+    expect(installed).toContain("[agents.backend-advisor]");
+    expect(await readFile(customAgent, "utf8")).toBe('name = "backend-advisor"\r\n');
+    expect(await readFile(customSkill, "utf8")).toBe("custom skill\r\n");
+  });
+
+  it("switches presets when an existing [agents] table omits optional controls", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-codex-missing-controls-switch-"));
+    const skillsHome = join(home, "skills");
+    const configPath = join(home, "config.toml");
+    const customAgent = join(home, "agents", "backend-advisor.toml");
+    const customSkill = join(skillsHome, "custom-skill", "SKILL.md");
+    await mkdir(dirname(customAgent), { recursive: true });
+    await mkdir(dirname(customSkill), { recursive: true });
+    await writeFile(
+      configPath,
+      '[agents]\nmax_threads = 6\nmax_depth = 1\nenabled = true\n\n[agents.backend-advisor]\ndescription = "Custom advisor"\nconfig_file = "agents/backend-advisor.toml"\n',
+      "utf8",
+    );
+    await writeFile(customAgent, 'name = "backend-advisor"\n', "utf8");
+    await writeFile(customSkill, "custom skill\n", "utf8");
+    await runCli(["install", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
+      log: () => undefined,
+      confirm: async () => false,
+    });
+    const installedConfig = await readFile(configPath, "utf8");
+    await writeFile(configPath, `\uFEFF${installedConfig.replace("max_threads = 6\n", "").replace("max_depth = 2\n", "").replaceAll("\n", "\r\n")}`, "utf8");
+
+    const output: string[] = [];
+    const code = await runCli(["switch-preset", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
+      log: (line) => output.push(line),
+      confirm: async () => false,
+    });
+
+    expect(code, output.join("\n")).toBe(0);
+    const switched = await readFile(configPath, "utf8");
+    expect(switched.startsWith("\uFEFF")).toBe(true);
+    expect(switched.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(switched).toContain("enabled = true");
+    expect(switched).toContain("max_threads = 6");
+    expect(switched).toContain("max_depth = 2");
+    expect(switched).toContain("[agents.backend-advisor]");
+    expect(await readFile(customAgent, "utf8")).toBe('name = "backend-advisor"\n');
+    expect(await readFile(customSkill, "utf8")).toBe("custom skill\n");
+  });
+
+  it.each(["max_threads = 6", "max_depth = 1"])("adds only the missing global control when %s is present", async (existingSetting) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-codex-partial-controls-"));
+    const skillsHome = join(home, "skills");
+    const configPath = join(home, "config.toml");
+    const original = Buffer.from(`[agents]\nenabled = true\n${existingSetting}\n`, "utf8");
+    await writeFile(configPath, original);
+
+    const preview = await previewInstall({ codexHome: home, skillsHome, preset: "openai-6" });
+    const updated = preview.updated.toString("utf8");
+
+    expect(updated.match(/^max_threads = 6$/gm)).toHaveLength(1);
+    expect(updated.match(/^max_depth = 2$/gm)).toHaveLength(1);
+    expect(updated).toContain("enabled = true");
+    expect(await readFile(configPath)).toEqual(original);
+    await expect(access(join(home, "agents"))).rejects.toThrow();
+    await expect(access(skillsHome)).rejects.toThrow();
+  });
+
+  it.each([
+    { setting: "enabled = true", label: "max_depth is missing" },
+    { setting: "enabled = true\nmax_depth = 1", label: "max_depth is 1" },
+  ])("preserves unrelated max_depth values when $label", async ({ setting }) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-codex-unrelated-depth-"));
+    const skillsHome = join(home, "skills");
+    const configPath = join(home, "config.toml");
+    await writeFile(
+      configPath,
+      `[unrelated.before]\nmax_depth = 1\n\n[agents]\n${setting}\n\n[unrelated.after]\nmax_depth = 1\n`,
+      "utf8",
+    );
+
+    const output: string[] = [];
+    const code = await runCli(["install", "--preset", "openai-6", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
+      log: (line) => output.push(line),
+      confirm: async () => false,
+    });
+
+    expect(code, output.join("\n")).toBe(0);
+    const installed = await readFile(configPath, "utf8");
+    const agentsSection = installed.split("[agents]\n")[1].split(/^\[/m)[0];
+    expect(installed).toMatch(/\[unrelated\.before\]\r?\nmax_depth = 1/);
+    expect(agentsSection.match(/^max_depth = 2$/gm)).toHaveLength(1);
+    expect(installed).toMatch(/\[unrelated\.after\]\r?\nmax_depth = 1/);
+  });
+
+  it.each([
+    { setting: "max_threads = 5", otherSetting: "max_depth = 1", message: /Expected max_threads = 6/ },
+    { setting: "max_depth = 3", otherSetting: "max_threads = 6", message: /Expected max_depth = 1 or 2/ },
+  ])("rejects an explicit invalid $setting before installation", async ({ setting, otherSetting, message }) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-codex-invalid-controls-"));
+    const skillsHome = join(home, "skills");
+    const configPath = join(home, "config.toml");
+    const original = Buffer.from(`[agents]\nenabled = true\n${otherSetting}\n${setting}\n`, "utf8");
+    await writeFile(configPath, original);
+
+    await expect(previewInstall({ codexHome: home, skillsHome, preset: "openai-6" })).rejects.toThrow(message);
+
+    expect(await readFile(configPath)).toEqual(original);
+    await expect(access(join(home, "agents"))).rejects.toThrow();
+    await expect(access(skillsHome)).rejects.toThrow();
+  });
+
   it("rejects a direct install whose managed agent output fails installed validation", async () => {
     const home = await mkdtemp(join(tmpdir(), "slim-install-validation-"));
     const skillsHome = join(home, "skills");

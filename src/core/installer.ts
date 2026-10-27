@@ -100,19 +100,28 @@ function updateConfig(text: string, newline: string, generated: ReturnType<typeo
   const configured = configuredManagedRoles(text);
   if (mode === "install" && configured.length > 0) throw new Error(`Existing role conflict: ${configured[0]}`);
   const editable = mode === "switch" ? stripManagedRoleSections(text, newline) : text;
-  const headers = [...editable.matchAll(/^\[agents\]\s*$/gm)];
+  const headers = [...editable.matchAll(/^\[agents\][ \t]*(?:\r?\n|$)/gm)];
   if (headers.length !== 1 || headers[0].index === undefined) throw new Error("Expected one [agents] table");
   const sectionStart = headers[0].index + headers[0][0].length;
   const nextHeader = editable.slice(sectionStart).search(/^\[.+\]\s*$/m);
   const sectionEnd = nextHeader < 0 ? editable.length : sectionStart + nextHeader;
   const section = editable.slice(sectionStart, sectionEnd);
-  if (!/^max_threads\s*=\s*6\s*$/m.test(section)) throw new Error("Expected max_threads = 6");
-  if (!/^max_depth\s*=\s*[12]\s*$/m.test(section)) throw new Error("Expected max_depth = 1 or 2");
+  const maxThreads = section.match(/^[ \t]*max_threads\s*=.*$/gm) ?? [];
+  const maxDepth = section.match(/^[ \t]*max_depth\s*=.*$/gm) ?? [];
+  if (maxThreads.some((line) => !/^max_threads\s*=\s*6\s*$/.test(line))) throw new Error("Expected max_threads = 6");
+  if (maxDepth.some((line) => !/^max_depth\s*=\s*[12]\s*$/.test(line))) throw new Error("Expected max_depth = 1 or 2");
   const snippet = generated.snippet.replaceAll("\n", newline);
   const roleStart = snippet.indexOf(`[agents.`);
   if (roleStart < 0) throw new Error("Generated config snippet has no agent roles");
   const roles = snippet.slice(roleStart).replace(/[\r\n]+$/, "");
-  const updated = editable.replace(/^max_depth\s*=\s*[12]\s*$/m, "max_depth = 2").replace(/[\r\n]+$/, "");
+  const defaults = [
+    ...(maxThreads.length === 0 ? ["max_threads = 6"] : []),
+    ...(maxDepth.length === 0 ? ["max_depth = 2"] : []),
+  ];
+  const beforeControls = headers[0][0].endsWith("\n") ? "" : newline;
+  const controlDefaults = defaults.length > 0 ? `${beforeControls}${defaults.join(newline)}${newline}` : "";
+  const updatedSection = section.replace(/^max_depth[ \t]*=[ \t]*[12][ \t]*(\r?)$/m, "max_depth = 2$1");
+  const updated = (editable.slice(0, sectionStart) + controlDefaults + updatedSection + editable.slice(sectionEnd)).replace(/[\r\n]+$/, "");
   return updated + newline.repeat(2) + roles + newline;
 }
 

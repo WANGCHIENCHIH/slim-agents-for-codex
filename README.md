@@ -24,7 +24,7 @@ If a previous release is already installed, use `slim-agents-codex switch-preset
 
 ### Run from a source checkout
 
-The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.8` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
+The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.9` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
 
 ```bash
 npm ci
@@ -37,6 +37,8 @@ node dist/cli.js install --preset openai-6
 For an existing installation, use `node dist/cli.js switch-preset --preset openai-6` instead of `install` to archive and replace its managed agents and Skills.
 
 `install` previews the resolved Preset ID, config path, Skill path, and backup path before asking for confirmation. It installs both the selected agent preset and the three managed Slim Skills. Use `--scope global` for `CODEX_HOME` (or `~/.codex`) plus `$HOME/.agents/skills`, and `--scope project` for the current project's `.codex` plus `.agents/skills`. Explicit `--codex-home PATH` and `--skills-home PATH` options override those targets. Use `--yes` only for explicit non-interactive installation.
+
+An existing config needs one `[agents]` table. Missing `max_threads` and `max_depth` are filled with `6` and `2`; other settings are preserved and unsupported explicit values are rejected before writes.
 
 ## Manual installation
 
@@ -128,6 +130,8 @@ npm run pack:smoke
 ```
 
 Requires Node.js 22.23.4+ on 22.x, 24.22.1+ on 24.x, or 26.12.1+ on 26 and newer; Node.js 24 LTS is recommended. These minimums include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). After building, `pack:smoke` packs the checkout, installs it into a temporary directory, and validates the recommended preset and all three managed Skills. CI runs it on pushes and pull requests; release validation uses the same command with `-- path/to/package.tgz` to check the exact release archive. This does not verify live Codex model access or agent behavior.
+
+Use the three fixed cases in [Behavior smoke evaluation](docs/behavior-evaluation.md) for live delegation, missing-input escalation, and documentation ownership. The procedure requires observable tool evidence; unavailable authentication or traces leave the behavior unverified.
 
 ## Maintenance status
 

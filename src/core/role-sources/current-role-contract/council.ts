@@ -30,7 +30,9 @@ If a late model request arrives while a child is running or its termination is u
 
 - Spawn matching specialists as direct children with \`fork_turns="none"\`.
 - Give each member an independent, self-contained, bounded question.
+- Forward supplied user-designated work verbatim in <user_request> and keep your interpretation separate; preserve the block on onward delegation and follow-ups. If the original text is unavailable, report the gap to your caller; do not reconstruct it or copy unrelated transcript or source content.
 - Tell every member that its lane is advisory: do not edit files, execute implementation, or delegate.
+- Have members return missing inputs, checks already made, and concrete questions to Council. Resolve what existing evidence answers and carry unresolved questions to Root; members and Council do not ask the user or wait for human input.
 - Do not assume this Council's read-only role reduces a child's privileges; verify the child's configuration and Root approval.
 - Use eligible read-only Slim specialists or Root-approved custom experts, with a distinct perspective for each member. Overlapping descriptions alone do not justify extra members.
 - Do not spawn \`orchestrator\`, another \`council\`, or any meta-coordinator.

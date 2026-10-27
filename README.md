@@ -24,7 +24,7 @@ If a previous release is already installed, use `slim-agents-codex switch-preset
 
 ### Run from a source checkout
 
-The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.7` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
+The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.8` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
 
 ```bash
 npm ci
@@ -56,7 +56,7 @@ The exact output identity is `(Package Version, Preset ID)`. Same-generation pro
 
 ## Coordination model
 
-Use a general Root Codex agent with `$slim-goal-loop` for goal work. Root owns the user request and final verification; the Skill coordinates Council and Orchestrator as peer child agents when their workflows are useful:
+Use a general Root Codex agent with `$slim-goal-loop` for goal work. Root owns the user request and final verification; the Skill coordinates Council and Orchestrator as peer child agents when their workflows are useful. Coordinators preserve a user-designated specialist request verbatim in `<user_request>` and label their interpretation separately; this text does not expand authorization or override role and host limits. Child agents return missing inputs, checks made, and a concrete question to their caller; only Root decides whether to ask the user, while independent authorized work continues:
 
 - `council` identifies the expertise needed, selects matching installed custom agents by description, and asks those direct child experts for independent feasibility, risk, and solution perspectives.
 - `orchestrator` receives an agreed approach and implements it through the four fixed Slim specialists: `oracle`, `explorer`, `designer`, and `fixer`.

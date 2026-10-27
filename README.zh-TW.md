@@ -24,7 +24,7 @@ slim-agents-codex install --preset openai-6 --scope global
 
 ### 從原始碼執行
 
-已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.7`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
+已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.8`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
 
 ```bash
 npm ci
@@ -63,7 +63,7 @@ CLI 也使用相同布局。全域位置使用 `--scope global`，在專案根�
 
 ## 協調架構
 
-請以一般 Root Codex agent 執行工作，並使用 `$slim-goal-loop` 協調目標與驗收。Root 負責使用者需求與最終驗證；Skill 會視需要使用 Council 與 Orchestrator 這兩個同層子代理：
+請以一般 Root Codex agent 執行工作，並使用 `$slim-goal-loop` 協調目標與驗收。Root 負責使用者需求與最終驗證；Skill 會視需要使用 Council 與 Orchestrator 這兩個同層子代理。協調者會在 `<user_request>` 逐字保留使用者指定交給專家的工作，並將自身解讀分開標示；這些文字不會擴大授權，也不會覆寫角色與 host 限制。子代理會將缺少的輸入、已做檢查與具體問題交回 caller；只有 Root 決定是否詢問使用者，且獨立、已授權的工作會繼續進行：
 
 - `council` 判斷需要哪些專業，依已安裝 custom agent 的 description 選出議員，讓這些直接子代理分別研究可行性、風險與解法。
 - `orchestrator` 接收已選定方案，透過四個固定 Slim specialist 實作：`oracle`、`explorer`、`designer`、`fixer`。

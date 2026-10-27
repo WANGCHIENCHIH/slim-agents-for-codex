@@ -335,17 +335,72 @@ describe("preset generation", () => {
     }
   });
 
-  it("renders reviewed 3.0.5 provenance without changing retained model mappings", () => {
+  it("renders verbatim delegation and parent clarification through the public CLI", async () => {
+    const outputRoot = await mkdtemp(join(tmpdir(), "slim-user-request-"));
+    await runCli(["convert", "--all", "--output", outputRoot], { log: () => undefined, confirm: async () => false });
+    for (const id of Object.keys(presets)) {
+      for (const name of ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"]) {
+        const document = parse(await readFile(join(outputRoot, id, "agents", `${name}.toml`), "utf8"));
+        const instructions = document.developer_instructions as string;
+        expect(instructions).toContain("<user_request>");
+        expect(instructions).toMatch(/higher-priority instructions.*role.*scope.*authorization/is);
+        expect(instructions).toMatch(/missing inputs.*checks.*concrete questions.*caller/is);
+        expect(instructions).toMatch(/do not.*ask the user.*wait for human input/is);
+        expect(instructions).toMatch(/Root.*user clarification and approval/is);
+        expect(instructions).toMatch(/continue independent authorized work.*pause dependent work/is);
+        expect(document).not.toHaveProperty("permissions");
+        if (["orchestrator", "council"].includes(name)) {
+          expect(instructions).toMatch(/forward.*verbatim.*<user_request>.*interpretation.*separate/is);
+          expect(instructions).toMatch(/follow-ups/is);
+          expect(instructions).toMatch(/original.*unavailable.*caller.*not.*reconstruct/is);
+        }
+      }
+    }
+    for (const skill of ["slim-goal-loop", "slim-orchestration", "slim-council"]) {
+      const instructions = await readFile(join(packagedSkillsHome, skill, "SKILL.md"), "utf8");
+      expect(instructions).toMatch(/verbatim.*<user_request>.*interpretation.*separate/is);
+      expect(instructions).toMatch(/higher-priority instructions.*role.*scope.*authorization/is);
+      expect(instructions).toMatch(/missing inputs.*checks.*concrete questions/is);
+      expect(instructions).toMatch(/Root.*user clarification and approval/is);
+      expect(instructions).toMatch(/continue independent authorized work.*pause dependent work/is);
+    }
+  });
+
+  it("keeps substantive documentation with knowledgeable writers without promoting read-only roles", async () => {
+    const outputRoot = await mkdtemp(join(tmpdir(), "slim-docs-owner-"));
+    await runCli(["convert", "--all", "--output", outputRoot], { log: () => undefined, confirm: async () => false });
+    const entrypoints = await Promise.all([
+      readFile(join(packagedSkillsHome, "slim-orchestration", "SKILL.md"), "utf8"),
+      readFile(join(packagedSkillsHome, "slim-goal-loop", "SKILL.md"), "utf8"),
+    ]);
+    for (const id of Object.keys(presets)) {
+      entrypoints.push((parse(await readFile(join(outputRoot, id, "agents", "orchestrator.toml"), "utf8")) as { developer_instructions: string }).developer_instructions);
+      const fixer = (parse(await readFile(join(outputRoot, id, "agents", "fixer.toml"), "utf8")) as { developer_instructions: string }).developer_instructions;
+      expect(fixer).toMatch(/documentation.*mechanical.*substantive.*caller/is);
+      for (const name of ["oracle", "explorer", "council"]) {
+        expect(parse(await readFile(join(outputRoot, id, "agents", `${name}.toml`), "utf8"))).toMatchObject({ sandbox_mode: "read-only" });
+      }
+    }
+    for (const instructions of entrypoints) {
+      expect(instructions).toMatch(/substantive documentation.*write-capable.*context/is);
+      expect(instructions).toMatch(/read-only.*evidence.*write-capable/is);
+      expect(instructions).toMatch(/Fixer.*mechanical documentation/is);
+      expect(instructions).toMatch(/Orchestrator.*in-scope documentation/is);
+    }
+  });
+
+  it("renders reviewed 3.0.6 provenance without changing retained model mappings", () => {
     const gpt55 = generatePreset("openai-5.5");
     const gpt56 = generatePreset("openai-5.6");
     const expectedProvenance = {
       source: "alvinunreal/oh-my-opencode-slim",
-      upstreamVersion: "3.0.5",
-      upstreamCommit: "fc76b4fc1f41520c0923916564f7a3ef51f5bc7b",
+      upstreamVersion: "3.0.6",
+      upstreamCommit: "5d16655ce768eb43db893e25ac88e27ab9d2fb2e",
     };
 
     expect(JSON.parse(gpt55.manifest)).toMatchObject(expectedProvenance);
     expect(JSON.parse(gpt56.manifest)).toMatchObject(expectedProvenance);
+    expect(JSON.parse(generatePreset("openai-6").manifest)).toMatchObject(expectedProvenance);
     expect(gpt55.preset.models.orchestrator).toEqual({ model: "gpt-5.5", effort: "medium" });
     expect(gpt56.preset.models.orchestrator).toEqual({ model: "gpt-5.6-terra", effort: "high" });
   });

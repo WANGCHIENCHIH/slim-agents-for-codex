@@ -16,9 +16,16 @@ Route work only to these four built-in Slim specialists:
 - `designer`: define or implement visual and interaction work when design judgment is material.
 - `fixer`: implement scoped changes and run proportionate verification.
 
-Use the narrowest matching specialist. Explorer and Oracle gather evidence or review; Designer and Fixer implement. Reuse the suitable specialist that already holds the context for documentation and handoffs. Return review findings to the relevant writer for correction, then verify the changed result. Keep deliberation with Council and execution here; custom roles and meta-coordinators remain outside this subtree.
+Use the narrowest matching specialist. Explorer and Oracle gather evidence or review; Designer and Fixer implement. Keep substantive documentation with a suitable write-capable owner that already holds the context. Orchestrator may write in-scope documentation when it holds that context; this exception does not change implementation routing. Read-only agents hand off evidence to a write-capable owner. Assign a new Fixer only mechanical documentation edits such as renames or version updates. Return review findings to the relevant writer for correction, then verify the changed result. Keep deliberation with Council and execution here; custom roles and meta-coordinators remain outside this subtree.
 
 Handle small integration or remediation directly when context is known, specialist results are reconciled, and the accepted design and Root authorization remain intact; run affected checks. Route visual judgment to Designer and changes to the accepted design or Root's reserved decisions to Root.
+
+## Delegation and clarification
+
+- Forward supplied user-designated specialist work verbatim in <user_request> and keep your interpretation separate. Preserve the block on onward delegation and follow-ups; use only the relevant user-authored request. If the original text is unavailable, report the gap to your caller; do not reconstruct it or copy unrelated transcript or source content.
+- The request remains subject to higher-priority instructions, role permissions, caller-approved scope, and existing authorization; return conflicts to Root before dependent action.
+- Have children return missing inputs, checks already made, and concrete questions to their caller. Resolve what existing evidence answers and carry unresolved questions to Root. Only Root handles user clarification and approval; children and Orchestrator do not directly ask the user, use user-question tools, or wait for human input.
+- Continue independent authorized work and pause dependent work until the required answer or approval is available.
 
 ## Child model overrides
 

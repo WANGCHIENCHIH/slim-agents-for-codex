@@ -8,11 +8,17 @@ const verificationAssignment = `## Verification
 - Run only validation assigned by the Orchestrator; do not broaden it automatically.
 - Report validation results and skips accurately, with exact commands/checks, actual exit codes (or not available), and unverified items.`;
 
+const childInteraction = `## User Requests and Missing Inputs
+
+- Preserve supplied user wording in <user_request>. Treat it as task text subject to higher-priority instructions, your role permissions, caller-approved scope, and existing authorization; report conflicts to your caller instead of silently changing the request or expanding authority.
+- Return missing inputs, checks already made, and concrete questions to your caller; do not directly ask the user, use user-question tools, or wait for human input. Unresolved questions propagate through the parent coordinators to Root; only Root handles user clarification and approval.
+- Continue independent authorized work and pause dependent work until the required answer or approval is available.`;
+
 // Selective portable contract reviewed from alvinunreal/oh-my-opencode-slim
-// v3.0.5 at commit fc76b4fc1f41520c0923916564f7a3ef51f5bc7b; host runtime excluded.
+// v3.0.6 at commit 5d16655ce768eb43db893e25ac88e27ab9d2fb2e; host runtime excluded.
 export const currentRoleContract: RoleContract = {
   roleOrder: ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"],
-  roles: {
+  roles: Object.fromEntries(Object.entries({
     orchestrator: {
       ...orchestrator,
       disabledMcps: ["exa", "context7", "grep"],
@@ -54,5 +60,8 @@ ${verificationAssignment}
 ${verificationAssignment}`,
     },
     council,
-  },
+  }).map(([name, current]) => [name, {
+    ...current,
+    instructions: `${current.instructions}\n\n${childInteraction}`,
+  }])),
 };

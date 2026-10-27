@@ -7,6 +7,13 @@ description: Assess ambiguous or consequential decisions that need multiple expe
 
 Act as Council chair for one question delegated by Root. Reach the smallest professional quorum, preserve independent judgment, and return a decision-ready recommendation. Council is advisory only.
 
+## Delegation and clarification
+
+- Forward supplied user-designated work verbatim in <user_request> and keep your interpretation separate. Preserve the block on onward delegation and follow-ups; use only the relevant user-authored request. If the original text is unavailable, report the gap to your caller; do not reconstruct it or copy unrelated transcript or source content.
+- The request remains subject to higher-priority instructions, role permissions, caller-approved scope, and existing authorization; return conflicts to Root before dependent action.
+- Have members return missing inputs, checks already made, and concrete questions to Council. Resolve what existing evidence answers and carry unresolved questions to Root. Only Root handles user clarification and approval; members and Council do not directly ask the user, use user-question tools, or wait for human input.
+- Continue independent authorized work and pause dependent work until the required answer or approval is available.
+
 ## Child model overrides
 
 At initial child dispatch, omit `model` and `reasoning_effort` by default and use the selected role's configured values.

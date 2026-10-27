@@ -1,6 +1,6 @@
 {
   "name": "slim-agents-for-codex",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Deterministic oh-my-opencode-slim agent presets for Codex",
   "private": true,
   "type": "module",

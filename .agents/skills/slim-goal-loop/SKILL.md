@@ -27,6 +27,11 @@ Run this workflow as the general Root agent. Keep final decisions and acceptance
 3. For new delegations use `fork_turns="none"` and a self-contained assignment. Reuse suitable existing agents and their accepted context for implementation and handoffs with the host's continuation tool (`followup_task` when available); `send_message` alone may not start a new turn. Keep substantive documentation with a suitable write-capable owner that already holds the context; Root or a knowledgeable Orchestrator may write in-scope documentation. Read-only agents hand off evidence to a write-capable owner. Assign a new Fixer only mechanical documentation edits such as renames or version updates. Observe completion before redispatch, and follow the existing orchestration lifecycle instead of spawning duplicate workers or polling repeatedly.
 4. Reconcile each returned artifact and check against every acceptance criterion. Inspect the actual user entry point when applicable; task checkboxes and a passing subset of tests are not proof of completion. Confirm focused checks with each owner and required broad validation on the changed reconciled state; repeat or broaden only for new changes, failures, unresolved interaction risk, or required gates. If a gap remains and authorized work can proceed, send the concrete gap and evidence to Orchestrator for the next pass. Return to Council only for a new material decision.
 
+## Current execution evidence
+
+- Attribute results to the current task, assigned agent, and execution using observable host evidence. If identity or terminal state cannot be verified, keep the work unresolved and report the gap.
+- Label earlier successful results as historical. They do not prove the current execution is terminal, release its writer ownership, or complete a continuation. Reconcile current artifacts and later edits before reusing checks.
+
 ## Checkpoint and resume
 
 - Before a checkpoint or handoff, update the existing task record with acceptance evidence, decisions and authorization, unfinished work, agent IDs and statuses, and the next action. Include the project/worktree, exact task-record path, and any existing Orchestrator-ledger path in the host-required checkpoint format.

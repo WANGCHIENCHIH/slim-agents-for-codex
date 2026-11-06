@@ -389,13 +389,35 @@ describe("preset generation", () => {
     }
   });
 
-  it("renders reviewed 3.0.6 provenance without changing retained model mappings", () => {
+  it("renders current execution evidence through the public CLI and managed Skills", async () => {
+    const output = await mkdtemp(join(tmpdir(), "slim-current-evidence-"));
+    await runCli(["convert", "--all", "--output", output], { log: () => undefined, confirm: async () => false });
+    const instructions: string[] = [];
+    for (const id of Object.keys(presets)) {
+      for (const name of ["orchestrator", "council"]) {
+        const document = parse(await readFile(join(output, id, "agents", `${name}.toml`), "utf8"));
+        instructions.push(document.developer_instructions as string);
+      }
+    }
+    for (const name of ["slim-orchestration", "slim-council", "slim-goal-loop"]) {
+      instructions.push(await readFile(join(packagedSkillsHome, name, "SKILL.md"), "utf8"));
+    }
+    for (const text of instructions) {
+      expect(text).toMatch(/current task, assigned agent, and execution/i);
+      expect(text).toMatch(/observable host evidence.*cannot be verified.*unresolved/is);
+      expect(text).toMatch(/earlier successful results as historical/i);
+      expect(text).toMatch(/do not prove.*terminal.*release.*writer ownership.*complete a continuation/is);
+      expect(text).toMatch(/current artifacts and later edits.*reusing checks/is);
+    }
+  });
+
+  it("renders reviewed 3.0.7 provenance without changing retained model mappings", () => {
     const gpt55 = generatePreset("openai-5.5");
     const gpt56 = generatePreset("openai-5.6");
     const expectedProvenance = {
       source: "alvinunreal/oh-my-opencode-slim",
-      upstreamVersion: "3.0.6",
-      upstreamCommit: "5d16655ce768eb43db893e25ac88e27ab9d2fb2e",
+      upstreamVersion: "3.0.7",
+      upstreamCommit: "89b5a7438f290680cf9e4f9d037b93c6ff2d6c30",
     };
 
     expect(JSON.parse(gpt55.manifest)).toMatchObject(expectedProvenance);

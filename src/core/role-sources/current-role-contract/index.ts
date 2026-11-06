@@ -14,8 +14,13 @@ const childInteraction = `## User Requests and Missing Inputs
 - Return missing inputs, checks already made, and concrete questions to your caller; do not directly ask the user, use user-question tools, or wait for human input. Unresolved questions propagate through the parent coordinators to Root; only Root handles user clarification and approval.
 - Continue independent authorized work and pause dependent work until the required answer or approval is available.`;
 
+const executionEvidence = `## Current Execution Evidence
+
+- Attribute results to the current task, assigned agent, and execution using observable host evidence. If identity or terminal state cannot be verified, keep the work unresolved and report the gap.
+- Label earlier successful results as historical. They do not prove the current execution is terminal, release its writer ownership, or complete a continuation. Reconcile current artifacts and later edits before reusing checks.`;
+
 // Selective portable contract reviewed from alvinunreal/oh-my-opencode-slim
-// v3.0.6 at commit 5d16655ce768eb43db893e25ac88e27ab9d2fb2e; host runtime excluded.
+// v3.0.7 at commit 89b5a7438f290680cf9e4f9d037b93c6ff2d6c30; host runtime excluded.
 export const currentRoleContract: RoleContract = {
   roleOrder: ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"],
   roles: Object.fromEntries(Object.entries({
@@ -30,7 +35,9 @@ export const currentRoleContract: RoleContract = {
 - Assign focused checks to the specialist that owns the change.
 - Reconcile all writer lanes before final validation.
 - Run required broad validation once on each changed reconciled state; each lane or pass need not repeat the full suite.
-- Reuse still-valid evidence; repeat or broaden checks only when the final state changed, a failure or unresolved interaction risk warrants it, or a required gate demands it.`,
+- Reuse still-valid evidence; repeat or broaden checks only when the final state changed, a failure or unresolved interaction risk warrants it, or a required gate demands it.
+
+${executionEvidence}`,
     },
     oracle: {
       ...coreSpecialists.oracle,
@@ -59,7 +66,7 @@ ${verificationAssignment}
 
 ${verificationAssignment}`,
     },
-    council,
+    council: { ...council, instructions: `${council.instructions}\n\n${executionEvidence}` },
   }).map(([name, current]) => [name, {
     ...current,
     instructions: `${current.instructions}\n\n${childInteraction}`,

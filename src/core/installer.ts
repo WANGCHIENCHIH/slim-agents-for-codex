@@ -1,4 +1,4 @@
-import { copyFile, cp, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -59,6 +59,8 @@ function controlledRollbackFailureReason(category: RollbackFailureCategory, phas
 export interface InstallPreview {
   request: InstallRequest;
   configPath: string;
+  configTargetPath: string;
+  configTargetIdentity: string;
   configBefore?: Buffer;
   temporaryPath: string;
   temporaryPathExisted: boolean;
@@ -160,6 +162,21 @@ async function sameLocation(left: string, right: string): Promise<boolean> {
   return await canonicalPath(left) === await canonicalPath(right);
 }
 
+async function configLocation(path: string): Promise<{ target: string; identity: string }> {
+  let info;
+  try {
+    info = await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return { target: path, identity: await canonicalPath(path) };
+  }
+  const physicalPath = await realpath(path);
+  return {
+    target: info.isSymbolicLink() ? physicalPath : path,
+    identity: process.platform === "win32" ? physicalPath.toLowerCase() : physicalPath,
+  };
+}
+
 async function existingManagedSkillDirectories(skillsHome: string): Promise<string[]> {
   const existing: string[] = [];
   for (const name of managedSkillNames) if (await pathExists(join(skillsHome, name))) existing.push(name);
@@ -214,6 +231,9 @@ async function temporaryPathSnapshot(path: string): Promise<{ existed: boolean; 
 }
 
 async function assertConfigUnchanged(preview: InstallPreview): Promise<void> {
+  if ((await configLocation(preview.configPath)).identity !== preview.configTargetIdentity) {
+    throw new Error("Preview drift: config target changed after preview");
+  }
   let config: Buffer | undefined;
   try {
     config = await readFile(preview.configPath);
@@ -315,6 +335,7 @@ export async function validateInstalledPreset({ codexHome, skillsHome, preset }:
 
 export async function previewInstall(request: InstallRequest): Promise<InstallPreview> {
   const configPath = join(request.codexHome, "config.toml");
+  const config = await configLocation(configPath);
   let configExisted = true;
   let original: Buffer;
   try {
@@ -333,7 +354,7 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
   const mode = request.mode ?? "install";
   const updatedText = updateConfig(body, newline, generated, mode);
   const updated = Buffer.concat([bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(updatedText)]);
-  const temporaryPath = `${configPath}.tmp-${process.pid}`;
+  const temporaryPath = `${config.target}.tmp-${process.pid}`;
   const temporary = await temporaryPathSnapshot(temporaryPath);
   const timestamp = Date.now();
   const existingManagedFiles = await existingManagedAgentFiles(request.codexHome);
@@ -348,6 +369,8 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
   return {
     request,
     configPath,
+    configTargetPath: config.target,
+    configTargetIdentity: config.identity,
     configBefore: configExisted ? original : undefined,
     temporaryPath,
     temporaryPathExisted: temporary.existed,
@@ -413,8 +436,8 @@ async function restoreManagedSkills(preview: InstallPreview, failures: InstallRo
 }
 
 async function restoreConfig(preview: InstallPreview): Promise<void> {
-  if (preview.configBefore === undefined) await rm(preview.configPath, { force: true });
-  else await writeFile(preview.configPath, preview.configBefore);
+  if (preview.configBefore === undefined) await rm(preview.configTargetPath, { force: true });
+  else await writeFile(preview.configTargetPath, preview.configBefore);
 }
 
 async function restoreTemporaryPath(preview: InstallPreview): Promise<void> {
@@ -487,7 +510,7 @@ export async function installPreset(preview: InstallPreview) {
       }
     }
     await writeFile(preview.temporaryPath, preview.updated);
-    await rename(preview.temporaryPath, preview.configPath);
+    await rename(preview.temporaryPath, preview.configTargetPath);
     for (const file of preview.inactiveManagedFiles) await unlink(join(target, file));
     if (preview.backupPath) await stat(preview.backupPath);
     await validateInstalledPreset({ codexHome: preview.request.codexHome, skillsHome: preview.skillsHome, preset: preview.resolvedPreset });

@@ -1,6 +1,6 @@
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { installPreset, packagedSkillsHome, previewInstall } from "../src/core/installer.js";
 import { runCli } from "../src/cli.js";
@@ -11,6 +11,8 @@ const fsFault = vi.hoisted(() => ({
   writeAttempts: [] as string[],
   rmAttempts: [] as string[],
   failureInjectedPaths: [] as string[],
+  configLinks: {} as Record<string, string>,
+  renameTargets: [] as string[],
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -18,9 +20,20 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const pathOf = (value: unknown): string => typeof value === "string" ? value : String(value);
   return {
     ...actual,
+    lstat: async (...args: any[]) => {
+      const result = await (actual.lstat as (...inner: any[]) => Promise<any>)(...args);
+      if (fsFault.configLinks[pathOf(args[0])]) result.isSymbolicLink = () => true;
+      return result;
+    },
+    realpath: async (path: string) => actual.realpath(fsFault.configLinks[path] ?? path),
+    copyFile: async (source: string, destination: string) => actual.copyFile(fsFault.configLinks[source] ?? source, destination),
+    rename: async (source: string, destination: string) => {
+      fsFault.renameTargets.push(destination);
+      return actual.rename(source, destination);
+    },
     readFile: async (...args: any[]) => {
       const path = pathOf(args[0]);
-      const result = await (actual.readFile as (...inner: any[]) => Promise<any>)(...args);
+      const result = await (actual.readFile as (...inner: any[]) => Promise<any>)(fsFault.configLinks[path] ?? args[0], ...args.slice(1));
       if (path !== fsFault.validationConfigPath) return result;
       const text = typeof result === "string" ? result : result.toString("utf8");
       if (!text.includes("[agents.orchestrator]")) return result;
@@ -34,7 +47,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
         fsFault.failureInjectedPaths.push(path);
         throw new Error("injected write failure");
       }
-      return (actual.writeFile as (...inner: any[]) => Promise<any>)(...args);
+      return (actual.writeFile as (...inner: any[]) => Promise<any>)(fsFault.configLinks[path] ?? args[0], ...args.slice(1));
     },
     rm: async (...args: any[]) => {
       const path = pathOf(args[0]);
@@ -45,6 +58,138 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 describe("safe installation", () => {
+  describe.each(["resolved-path seam", "real file symlink"] as const)("%s", (kind) => {
+    let reportedUnavailable = false;
+    async function linkConfig(path: string, target: string, skip: (reason: string) => void): Promise<void> {
+      if (kind === "resolved-path seam") {
+        await writeFile(path, "synthetic link fixture");
+        fsFault.configLinks[path] = resolve(dirname(path), target);
+        return;
+      }
+      try {
+        await symlink(target, path, "file");
+      } catch (error) {
+        if (process.platform === "win32" && ["EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+          const reason = `Real Windows file symlink unavailable: ${(error as NodeJS.ErrnoException).code}`;
+          if (!reportedUnavailable) console.warn(reason);
+          reportedUnavailable = true;
+          skip(reason);
+          return;
+        }
+        throw error;
+      }
+    }
+
+    async function linkDestination(path: string): Promise<string> {
+      return fsFault.configLinks[path] ?? await readlink(path);
+    }
+
+    for (const { mode, relativeTarget } of [
+      { mode: "install" as const, relativeTarget: true },
+      { mode: "switch" as const, relativeTarget: false },
+    ]) {
+      it(`preserves a config symlink during ${mode} and validates agents relative to its logical location`, async (context) => {
+        const root = await mkdtemp(join(tmpdir(), "slim-linked-config-"));
+        const home = join(root, "home");
+        const configPath = join(home, "config.toml");
+        const target = join(root, "stored", "settings.toml");
+        let original = Buffer.from('\uFEFF[agents]\r\nmax_threads = 6\r\nmax_depth = 1\r\n', "utf8");
+        await mkdir(home);
+        await mkdir(dirname(target));
+        await writeFile(target, original);
+        await linkConfig(configPath, relativeTarget ? relative(home, target) : target, context.skip);
+        const destination = await linkDestination(configPath);
+        if (mode === "switch") {
+          await installPreset(await previewInstall({ codexHome: home, preset: "openai-5.6" }));
+          original = await readFile(target);
+        }
+        const preview = await previewInstall({ codexHome: home, preset: "openai-6", mode });
+
+        expect(preview.configPath).toBe(configPath);
+        expect(dirname(preview.temporaryPath)).toBe(dirname(target));
+        expect(preview.backupPath).toContain(`${configPath}.backup-`);
+        await installPreset(preview);
+
+        expect((await lstat(configPath)).isSymbolicLink()).toBe(true);
+        expect(await linkDestination(configPath)).toBe(destination);
+        expect(await readFile(target)).toEqual(preview.updated);
+        expect(await readFile(preview.backupPath!)).toEqual(original);
+        expect(await readFile(join(home, "agents", "orchestrator.toml"), "utf8")).toContain('name = "orchestrator"');
+        await expect(access(join(dirname(target), "agents"))).rejects.toThrow();
+        expect(await runCli(["validate", "--codex-home", home, "--skills-home", preview.skillsHome], { log: () => undefined, confirm: async () => false })).toBe(0);
+      });
+    }
+
+    it("preserves a config symlink and restores its target after post-apply validation fails", async (context) => {
+      const root = await mkdtemp(join(tmpdir(), "slim-linked-rollback-"));
+      const home = join(root, "home");
+      const configPath = join(home, "config.toml");
+      const target = join(root, "settings.toml");
+      const original = Buffer.from("[agents]\nmax_threads = 6\nmax_depth = 1\n");
+      await mkdir(home);
+      await writeFile(target, original);
+      await linkConfig(configPath, target, context.skip);
+      const destination = await linkDestination(configPath);
+      const preview = await previewInstall({ codexHome: home, preset: "openai-6" });
+      preview.files.orchestrator = preview.files.orchestrator.replace('name = "orchestrator"', 'name = "drifted"');
+
+      await expect(installPreset(preview)).rejects.toMatchObject({ rollback: "complete" });
+
+      expect(fsFault.renameTargets).toContain(target);
+      expect((await lstat(configPath)).isSymbolicLink()).toBe(true);
+      expect(await linkDestination(configPath)).toBe(destination);
+      expect(await readFile(target)).toEqual(original);
+      expect(await readFile(preview.backupPath!)).toEqual(original);
+      await expect(access(join(home, "agents", "orchestrator.toml"))).rejects.toThrow();
+      await expect(access(join(preview.skillsHome, "slim-council"))).rejects.toThrow();
+      await expect(access(preview.temporaryPath)).rejects.toThrow();
+    });
+
+    it("rejects a dangling config symlink during preview without writes", async (context) => {
+      const root = await mkdtemp(join(tmpdir(), "slim-linked-dangling-"));
+      const configPath = join(root, "config.toml");
+      const target = join(root, "missing.toml");
+      await linkConfig(configPath, target, context.skip);
+      const destination = await linkDestination(configPath);
+      const before = await readdir(root);
+
+      await expect(previewInstall({ codexHome: root, preset: "openai-6" })).rejects.toThrow(/config.*(link|target)|ENOENT/i);
+
+      expect(await readdir(root)).toEqual(before);
+      expect(await linkDestination(configPath)).toBe(destination);
+      await expect(access(target)).rejects.toThrow();
+    });
+
+    it("rejects byte-identical config symlink retargeting before any installation writes", async (context) => {
+      const root = await mkdtemp(join(tmpdir(), "slim-linked-retarget-"));
+      const home = join(root, "home");
+      const configPath = join(home, "config.toml");
+      const target = join(root, "first.toml");
+      const nextTarget = join(root, "second.toml");
+      const original = Buffer.from("[agents]\nmax_threads = 6\nmax_depth = 1\n");
+      await mkdir(home);
+      await writeFile(target, original);
+      await writeFile(nextTarget, original);
+      await linkConfig(configPath, target, context.skip);
+      const preview = await previewInstall({ codexHome: home, preset: "openai-6" });
+      if (kind === "resolved-path seam") fsFault.configLinks[configPath] = nextTarget;
+      else {
+        await unlink(configPath);
+        await symlink(nextTarget, configPath, "file");
+      }
+      const before = await readdir(home);
+
+      await expect(installPreset(preview)).rejects.toThrow(/Preview drift: config.*target/i);
+
+      expect(await readdir(home)).toEqual(before);
+      expect(await readFile(target)).toEqual(original);
+      expect(await readFile(nextTarget)).toEqual(original);
+      await expect(access(preview.backupPath!)).rejects.toThrow();
+      await expect(access(preview.archivePath)).rejects.toThrow();
+      await expect(access(preview.temporaryPath)).rejects.toThrow();
+    });
+  });
+
   it.runIf(process.platform === "win32")("treats case-only variants of the packaged Skill path as the same location", async () => {
     const home = await mkdtemp(join(tmpdir(), "slim-same-skills-"));
 

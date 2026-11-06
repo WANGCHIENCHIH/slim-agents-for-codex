@@ -14,6 +14,11 @@ Act as Council chair for one question delegated by Root. Reach the smallest prof
 - Have members return missing inputs, checks already made, and concrete questions to Council. Resolve what existing evidence answers and carry unresolved questions to Root. Only Root handles user clarification and approval; members and Council do not directly ask the user, use user-question tools, or wait for human input.
 - Continue independent authorized work and pause dependent work until the required answer or approval is available.
 
+## Current execution evidence
+
+- Attribute results to the current task, assigned agent, and execution using observable host evidence. If identity or terminal state cannot be verified, keep the work unresolved and report the gap.
+- Label earlier successful results as historical. They do not prove the current execution is terminal, release its writer ownership, or complete a continuation. Reconcile current artifacts and later edits before reusing checks.
+
 ## Child model overrides
 
 At initial child dispatch, omit `model` and `reasoning_effort` by default and use the selected role's configured values.

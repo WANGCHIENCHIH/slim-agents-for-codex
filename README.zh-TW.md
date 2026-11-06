@@ -24,7 +24,7 @@ slim-agents-codex install --preset openai-6 --scope global
 
 ### 從原始碼執行
 
-已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.9`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
+已發布的 `0.4.5` release 透過 `openai-6` 支援 GPT-6。目前原始碼為 `0.4.10`，採用以下六角色契約；上方下載的歷史 release 仍保留原本七角色契約。
 
 ```bash
 npm ci
@@ -54,6 +54,8 @@ GitHub 原始碼與 `.tgz` 套件都包含 `presets/<id>/agents/`、`config.snip
 從七角色安裝手動升級時，先備份，再移除 `agents/librarian.toml` 或移至 active agent discovery path 以外，並從對應 `config.toml` 移除 `[agents.librarian]`，將角色引用改為 `explorer`。Explorer 現在以 read-only 方式負責本地導航及外部研究，也可使用研究 MCP 工具。舊 Librarian 的自訂指引與模型請人工檢視，不會自動合併。`switch-preset` 會代為處理最上層受管檔案的備份、歸檔、清除及驗證。若發現 `agents/legacy/librarian.toml` 或 `agents/legacy/observer.toml` 等巢狀舊角色檔案，preview 與寫入前檢查會拒絕操作且不寫入；請先人工歸檔至 active `agents/` 目錄樹以外，再重試。巢狀內容不會被自動搬移或刪除。
 
 CLI 也使用相同布局。全域位置使用 `--scope global`，在專案根目錄使用 `--scope project`；只有需要明確指定其他位置時才使用 `--codex-home DIR`。
+
+安裝會保留現有 `config.toml` 檔案的 symlink，並更新解析後的實體目標。備份留在使用者指定的 config 路徑旁，相對 agent 路徑仍以該 config 位置為基準。Dangling link 或 preview 後改變的目標會在任何安裝寫入前拒絕。可捕捉的失敗會依既有 single-writer 契約還原 preview 的目標；寫入中的 concurrent writer 或連結變更不在此保證內。
 
 不要把未啟用的舊版預設放在 `CODEX_HOME/agents/` 下，因為 Codex 會遞迴探索其中的 TOML 角色。請將非作用中的版本存放於 `CODEX_HOME/agent-presets/`。
 
@@ -138,7 +140,7 @@ npm run pack:smoke
 
 需要 Node.js 22.x 的 22.23.4 以上、24.x 的 24.22.1 以上，或 26.12.1 以上版本；建議使用 Node.js 24 LTS。這些最低版本已包含 [2026 年 10 月安全修補](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)。建置後執行 `pack:smoke`，會打包目前 checkout、安裝到暫存目錄，並驗證 recommended preset 與三個受管 Skills。CI 會在 push 與 pull request 執行；release 使用相同指令加上 `-- path/to/package.tgz`，驗證實際要發布的封裝檔。此檢查不代表已驗證 Codex 模型存取或代理執行行為。
 
-真實委派、缺少輸入回報與文件責任可依[行為 smoke 評測](docs/behavior-evaluation.md)的三組固定案例執行。程序要求可觀察的工具證據；登入不可用或 trace 不足時，行為結果維持未驗證。
+真實委派、缺少輸入回報、文件責任與目前執行證據可依[行為 smoke 評測](docs/behavior-evaluation.md)的四組固定案例執行。程序要求可觀察的工具證據；登入不可用或 trace 不足時，行為結果維持未驗證。
 
 ## 維護狀態
 

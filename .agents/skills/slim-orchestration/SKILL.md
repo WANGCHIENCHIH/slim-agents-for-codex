@@ -57,6 +57,11 @@ This stage is complete when the ledger can resume the work, dependencies and own
 - Before a checkpoint or handoff, update the current ledger with the phase and gate, owners and write scopes, agent IDs and statuses, validation evidence, unresolved work, and next action. Include its exact path and project/worktree in the host-required checkpoint format.
 - On resume, read that exact ledger and confirm the project/worktree and Root-approved subtree before execution. Resolve a missing or mismatched pointer with Root's assignment and confirmed task context rather than choosing the newest ledger. Recheck active lanes through available host status tools, reconcile shared-worktree changes, and resume at the first unresolved gate under the existing lifecycle rules.
 
+## Current execution evidence
+
+- Attribute results to the current task, assigned agent, and execution using observable host evidence. If identity or terminal state cannot be verified, keep the work unresolved and report the gap.
+- Label earlier successful results as historical. They do not prove the current execution is terminal, release its writer ownership, or complete a continuation. Reconcile current artifacts and later edits before reusing checks.
+
 ## 2. Dispatch single-writer lanes
 
 - Run only independent lanes in parallel and use the smallest specialist set that covers the phase.

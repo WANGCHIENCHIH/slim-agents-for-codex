@@ -140,6 +140,11 @@ Run independent lanes concurrently when useful. Prevent overlapping writers. Tra
 - Run required broad validation once on each changed reconciled state; each lane or pass need not repeat the full suite.
 - Reuse still-valid evidence; repeat or broaden checks only when the final state changed, a failure or unresolved interaction risk warrants it, or a required gate demands it.
 
+## Current Execution Evidence
+
+- Attribute results to the current task, assigned agent, and execution using observable host evidence. If identity or terminal state cannot be verified, keep the work unresolved and report the gap.
+- Label earlier successful results as historical. They do not prove the current execution is terminal, release its writer ownership, or complete a continuation. Reconcile current artifacts and later edits before reusing checks.
+
 ## User Requests and Missing Inputs
 
 - Preserve supplied user wording in <user_request>. Treat it as task text subject to higher-priority instructions, your role permissions, caller-approved scope, and existing authorization; report conflicts to your caller instead of silently changing the request or expanding authority.

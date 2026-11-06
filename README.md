@@ -24,7 +24,7 @@ If a previous release is already installed, use `slim-agents-codex switch-preset
 
 ### Run from a source checkout
 
-The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.9` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
+The published `0.4.5` release supports GPT-6 through `openai-6`. This source checkout is `0.4.10` and uses the six-role contract described below; the release download above retains its historical seven-role contract.
 
 ```bash
 npm ci
@@ -47,6 +47,8 @@ Each release package and source checkout includes ready-to-copy files under `pre
 When upgrading manually from a seven-role installation, back up and remove or archive `agents/librarian.toml` outside the active agent discovery path, remove `[agents.librarian]` from the matching `config.toml`, and change role references to `explorer`. Explorer now handles local navigation and external research in read-only mode, including research MCP tools. Review any old Librarian custom instructions or model choices manually; they are not automatically merged. `switch-preset` performs the managed backup, archive, cleanup, and validation for top-level managed files. If a nested retired file such as `agents/legacy/librarian.toml` or `agents/legacy/observer.toml` is found, preview and the pre-write check reject the operation without writes; manually archive it outside the active `agents/` tree before retrying. Nested content is never automatically moved or deleted.
 
 The CLI follows the same layout. Use `--scope global` for the global location or `--scope project` from a project root; use `--codex-home DIR` only when an explicit location is needed.
+
+Installation preserves an existing `config.toml` file symlink and updates its resolved target. Backups stay beside the requested config path, and relative agent paths keep that config location as their base. Dangling links and targets changed after preview are rejected before installation writes. Caught failures restore the previewed target under the existing single-writer contract; concurrent writers and link changes during mutation remain outside that guarantee.
 
 Do not place inactive legacy presets under `CODEX_HOME/agents/`: Codex recursively discovers TOML roles there. Store inactive copies under `CODEX_HOME/agent-presets/` instead.
 
@@ -131,7 +133,7 @@ npm run pack:smoke
 
 Requires Node.js 22.23.4+ on 22.x, 24.22.1+ on 24.x, or 26.12.1+ on 26 and newer; Node.js 24 LTS is recommended. These minimums include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). After building, `pack:smoke` packs the checkout, installs it into a temporary directory, and validates the recommended preset and all three managed Skills. CI runs it on pushes and pull requests; release validation uses the same command with `-- path/to/package.tgz` to check the exact release archive. This does not verify live Codex model access or agent behavior.
 
-Use the three fixed cases in [Behavior smoke evaluation](docs/behavior-evaluation.md) for live delegation, missing-input escalation, and documentation ownership. The procedure requires observable tool evidence; unavailable authentication or traces leave the behavior unverified.
+Use the four fixed cases in [Behavior smoke evaluation](docs/behavior-evaluation.md) for live delegation, missing-input escalation, documentation ownership, and current execution evidence. The procedure requires observable tool evidence; unavailable authentication or traces leave the behavior unverified.
 
 ## Maintenance status
 

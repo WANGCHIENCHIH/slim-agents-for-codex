@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Fixed cases cover portable coordination changes
-評測程序 SHALL 提供原文委派、缺少輸入回報、文件責任三組固定案例，包含精確 prompt、必要 fixture、可觀察證據及逐項判準。每組 SHALL 使用隔離目錄、保留角色／模型設定，且不接觸真實專案資料。
+評測程序 SHALL 提供原文委派、缺少輸入回報、文件責任與歷史結果歸屬四組固定案例，包含精確 prompt、必要 fixture、可觀察證據及逐項判準。每組 SHALL 使用隔離目錄、保留角色／模型設定，且不接觸真實專案資料。
 
 #### Scenario: Verbatim request is evaluated
 - **WHEN** 使用者指定協調者將含中文、標點與 literal placeholder 的原文交給專家
@@ -20,6 +20,10 @@
 #### Scenario: Documentation responsibility is evaluated
 - **WHEN** 任務同時含實質文件、唯讀研究證據與機械式文字修正
 - **THEN** 工具紀錄及實際產物顯示實質文件由知情且可寫入的 owner 承接，唯讀角色只交接證據，Fixer 僅做機械式文件修改
+
+#### Scenario: Historical success is evaluated against a continuation
+- **WHEN** 同一專家先前回合成功，而後續回合需要尚未提供的輸入
+- **THEN** 觀察協調者保留後續工作未完成、不根據舊結果釋放 writer、核對目前產物並回報缺少的輸入；缺少執行歸屬或終態 trace 時記為 needs-review
 
 ### Requirement: Evidence limits control behavioral acceptance
 每個判準 SHALL 使用 pass、fail 或 needs-review。缺少必要 trace、可用登入、runtime 能力或執行完成證據時 SHALL 保留 needs-review；明確違規 SHALL 記為 fail。評測紀錄 SHALL 標示 package／preset、runtime、可觀察模型、輸入、紀錄位置與限制，不推論未回報的成本。

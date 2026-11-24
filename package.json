@@ -15,7 +15,7 @@
     "url": "https://github.com/WANGCHIENCHIH/slim-agents-for-codex/issues"
   },
   "bin": { "slim-agents-codex": "dist/cli.js" },
-  "files": ["dist", "presets", ".agents/skills/slim-orchestration", ".agents/skills/slim-council", ".agents/skills/slim-goal-loop", "docs/adding-a-preset.md", "docs/adding-a-preset.zh-TW.md", "docs/preset-lifecycle.md", "docs/slim-codex-architecture.md", "docs/council-expert-agents.md", "docs/behavior-evaluation.md", "README.md", "README.zh-TW.md", "LICENSE", "NOTICE.md"],
+  "files": ["dist", "presets", ".agents/skills/slim-orchestration", ".agents/skills/slim-council", ".agents/skills/slim-goal-loop", "docs/adding-a-preset.md", "docs/adding-a-preset.zh-TW.md", "docs/preset-lifecycle.md", "docs/slim-codex-architecture.md", "docs/council-expert-agents.md", "docs/behavior-evaluation.md", "README.md", "README.zh-TW.md", "LICENSE", "NOTICE.md", "THIRD-PARTY-NOTICES.md"],
   "engines": { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" },
   "scripts": {
     "build": "tsc -p tsconfig.json",

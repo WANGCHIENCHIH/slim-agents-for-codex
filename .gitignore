@@ -9,3 +9,6 @@ dist/
 .agents/skills/openspec-*/
 CONTEXT.md
 docs/review/
+/.agents/skills/.openspec-target
+/AGENTS.md.bak-*
+/openspec/changes/port-omos-3-0-5/

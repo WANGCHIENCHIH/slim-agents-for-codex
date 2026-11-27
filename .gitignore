@@ -8,5 +8,4 @@ dist/
 .codegraph/
 .agents/skills/openspec-*/
 CONTEXT.md
-/docs/
-/openspec/
+docs/review/

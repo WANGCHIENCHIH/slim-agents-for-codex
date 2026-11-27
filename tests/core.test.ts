@@ -450,12 +450,12 @@ describe("CLI", () => {
     expect(await runCli(["convert", "--preset", "openai-6", "--output", outputRoot], io)).toBe(0);
     const root = join(outputRoot, "openai-6");
     const expected = {
-      orchestrator: ["gpt-6.1-sol", "high"],
-      oracle: ["gpt-6-astra", "high"],
+      orchestrator: ["gpt-6.2-sol", "high"],
+      oracle: ["gpt-6.2-astra", "high"],
       explorer: ["gpt-6-luna", "low"],
       designer: ["gpt-6-luna", "medium"],
       fixer: ["gpt-6-luna", "high"],
-      council: ["gpt-6-astra", "high"],
+      council: ["gpt-6.2-astra", "high"],
     };
     for (const [name, [model, effort]] of Object.entries(expected)) {
       expect(parse(await readFile(join(root, "agents", `${name}.toml`), "utf8"))).toMatchObject({ model, model_reasoning_effort: effort });

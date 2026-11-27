@@ -1,6 +1,6 @@
 name = "growth-loops"
 description = "Review product-led growth loops, distinguish loops from funnels, and recommend experiments for the binding constraint."
-model = "gpt-6-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 sandbox_mode = "read-only"
 developer_instructions = """

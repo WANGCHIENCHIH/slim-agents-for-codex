@@ -1,8 +1,6 @@
 import { role } from "../types.js";
 import { readOnlyFileOperations, writableFileOperations } from "./file-operations.js";
 
-export const coreSpecialistOrder = ["oracle", "explorer", "designer", "fixer"] as const;
-
 export const coreSpecialists = {
   oracle: role(
     "oracle",

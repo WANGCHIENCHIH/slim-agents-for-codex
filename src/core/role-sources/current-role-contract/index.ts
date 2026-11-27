@@ -21,13 +21,11 @@ const executionEvidence = `## Current Execution Evidence
 
 // Selective portable contract reviewed from alvinunreal/oh-my-opencode-slim
 // v3.0.7 at commit 89b5a7438f290680cf9e4f9d037b93c6ff2d6c30; host runtime excluded.
-export const currentRoleContract: RoleContract = {
-  roleOrder: ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"],
-  roles: Object.fromEntries(Object.entries({
-    orchestrator: {
-      ...orchestrator,
-      disabledMcps: ["exa", "context7", "grep"],
-      instructions: `${orchestrator.instructions}
+const roles = Object.fromEntries(Object.entries({
+  orchestrator: {
+    ...orchestrator,
+    disabledMcps: ["exa", "context7", "grep"],
+    instructions: `${orchestrator.instructions}
 
 ## Verification Ownership
 
@@ -38,37 +36,38 @@ export const currentRoleContract: RoleContract = {
 - Reuse still-valid evidence; repeat or broaden checks only when the final state changed, a failure or unresolved interaction risk warrants it, or a required gate demands it.
 
 ${executionEvidence}`,
-    },
-    oracle: {
-      ...coreSpecialists.oracle,
-      disabledMcps: ["context7", "grep"],
-      instructions: `${coreSpecialists.oracle.instructions}
+  },
+  oracle: {
+    ...coreSpecialists.oracle,
+    disabledMcps: ["context7", "grep"],
+    instructions: `${coreSpecialists.oracle.instructions}
 
 ## Optional Simplification Review
 
 - Use \`$ponytail-review\` when available and the assignment asks specifically for an over-engineering or simplification review.
 - Keep correctness, security, and performance findings in the normal Oracle review rather than attributing them to Ponytail.
 - If the Skill is unavailable, apply the same read-only YAGNI analysis directly and report that it was not loaded.`,
-    },
-    explorer: { ...coreSpecialists.explorer, disabledMcps: [] },
-    designer: {
-      ...coreSpecialists.designer,
-      disabledMcps: ["exa", "context7", "grep"],
-      instructions: `${coreSpecialists.designer.instructions}
+  },
+  explorer: { ...coreSpecialists.explorer, disabledMcps: [] },
+  designer: {
+    ...coreSpecialists.designer,
+    disabledMcps: ["exa", "context7", "grep"],
+    instructions: `${coreSpecialists.designer.instructions}
 
 ${verificationAssignment}
 - Assigned validation should be user-visible.`,
-    },
-    fixer: {
-      ...coreSpecialists.fixer,
-      disabledMcps: ["context7", "grep"],
-      instructions: `${coreSpecialists.fixer.instructions}
+  },
+  fixer: {
+    ...coreSpecialists.fixer,
+    disabledMcps: ["context7", "grep"],
+    instructions: `${coreSpecialists.fixer.instructions}
 
 ${verificationAssignment}`,
-    },
-    council: { ...council, instructions: `${council.instructions}\n\n${executionEvidence}` },
-  }).map(([name, current]) => [name, {
-    ...current,
-    instructions: `${current.instructions}\n\n${childInteraction}`,
-  }])),
-};
+  },
+  council: { ...council, instructions: `${council.instructions}\n\n${executionEvidence}` },
+}).map(([name, current]) => [name, {
+  ...current,
+  instructions: `${current.instructions}\n\n${childInteraction}`,
+}]));
+
+export const currentRoleContract: RoleContract = { roleOrder: Object.keys(roles), roles };

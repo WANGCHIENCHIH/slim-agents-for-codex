@@ -159,6 +159,7 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
       io.log(`valid installation: ${codexHome} (${generatePreset(result.preset).roleOrder.length} roles)`);
       io.log(`valid skills: ${result.skillsHome} (${managedSkillNames.length} skills)`);
       io.log(`installed ${result.preset} at ${result.target}`);
+      io.log("Start a new Codex task to load the updated agents and Skills.");
       return 0;
     } catch (error) {
       if (!(error instanceof InstallRollbackError)) throw error;

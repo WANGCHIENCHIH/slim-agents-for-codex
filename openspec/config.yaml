@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Project: slim-agents-for-codex，產生及管理 Codex 代理與模型世代預設的 TypeScript/Node.js CLI。
+  Source/runtime: 支援版本、公開命令與檢查入口依 package.json 與 README.md#development。
+  Contracts: 角色職責與代理權限依 docs/slim-codex-architecture.md；預設生命週期與產物依 docs/preset-lifecycle.md、docs/adding-a-preset.md。修改 canonical sources 後再依既有命令產生 snapshots，不直接把生成檔當權威來源。
+  Evidence: 套件驗證不代表真實模型存取或代理行為已驗證；範圍、授權與文件分工依 AGENTS.md。
+  語言: 繁體中文；技術名詞、範例程式與檔案路徑保留英文。
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.

@@ -6,12 +6,12 @@ A Preset ID identifies one supported OpenAI model generation. The current source
 
 | Role | Model | Reasoning effort |
 | --- | --- | --- |
-| orchestrator | gpt-6.1-sol | high |
-| oracle | gpt-6-astra | high |
+| orchestrator | gpt-6.2-sol | high |
+| oracle | gpt-6.2-astra | high |
 | explorer | gpt-6-luna | low |
 | designer | gpt-6-luna | medium |
 | fixer | gpt-6-luna | high |
-| council | gpt-6-astra | high |
+| council | gpt-6.2-astra | high |
 
 The table lists the GPT-6 mappings for the six retained child agents. A general Root uses `$slim-goal-loop` to coordinate Council advice and Orchestrator execution. Role instructions and permissions remain shared across model generations. Adding a preset does not reinstall or modify existing agents; `install` and `switch-preset` apply a selected preset to an installation.
 

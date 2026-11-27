@@ -188,12 +188,12 @@ The change SHALL be accepted through public CLI behavior rather than tests coupl
 
 | Role | Model | Effort |
 | --- | --- | --- |
-| orchestrator | gpt-6.1-sol | high |
-| oracle | gpt-6-astra | high |
+| orchestrator | gpt-6.2-sol | high |
+| oracle | gpt-6.2-astra | high |
 | explorer | gpt-6-luna | low |
 | designer | gpt-6-luna | medium |
 | fixer | gpt-6-luna | high |
-| council | gpt-6-astra | high |
+| council | gpt-6.2-astra | high |
 
 #### Scenario: GPT-6 agents are generated
 - **WHEN** 使用者選擇 `openai-6` 產生或安裝 agents

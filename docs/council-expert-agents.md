@@ -61,7 +61,7 @@ The `config_file` path is relative to that `config.toml`. Use the same pattern u
 
 [`scripts/update-agent-models.mjs`](../scripts/update-agent-models.mjs) updates exact top-level `model = "..."` values in the flat project agent directory. It does not recurse, alter other fields, or normalize UTF-8 BOM and line endings.
 
-The current migration maps `gpt-6-sol` and `gpt-5.6-terra` to `gpt-6.1-sol`, `gpt-5.6-sol` to `gpt-6-astra`, and `gpt-5.6-luna` to `gpt-6-luna`. It updates installed agents only. The `openai-6` generator uses `gpt-6.1-sol` for Orchestrator; both `openai-5.6` and `openai-6` use `gpt-6-luna` for Luna roles. Other older-preset models and all reasoning efforts remain unchanged.
+The current migration maps older installed Astra, Sol, Terra, and Luna identifiers to `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`, respectively. The GPT-6 preset uses Sol for Orchestrator, Astra for Oracle and Council, and Luna for Explorer, Designer, and Fixer.
 
 When model mappings change:
 

@@ -1,4 +1,4 @@
-import { access, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { access, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -846,11 +846,13 @@ describe("safe installation", () => {
     await expect(access(preview.archivePath)).rejects.toThrow();
   });
 
-  it("switches from GPT-5.6 to GPT-6 by default and post-validates the installation", async () => {
+  it("upgrades the released v0.4.5 GPT-5.6 preset to the current default", async () => {
     const home = await mkdtemp(join(tmpdir(), "slim-switch-cli-"));
     const skillsHome = join(home, "skills");
-    await writeFile(join(home, "config.toml"), "[agents]\nmax_threads = 6\nmax_depth = 1\n", "utf8");
-    await installPreset(await previewInstall({ codexHome: home, preset: "openai-5.6" }));
+    const legacy = join(process.cwd(), "tests/fixtures/v0.4.5/openai-5.6");
+    await cp(join(legacy, "agents"), join(home, "agents"), { recursive: true });
+    const config = await readFile(join(legacy, "config.snippet.toml"), "utf8");
+    await writeFile(join(home, "config.toml"), 'approval_policy = "on-request"\n' + config);
     const output: string[] = [];
 
     const code = await runCli(["switch-preset", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
@@ -862,9 +864,13 @@ describe("safe installation", () => {
     expect(output).toContain("preset: latest -> openai-6");
     expect(output).toContain(`installed openai-6 at ${join(home, "agents")}`);
     expect(output).toContain(`valid installation: ${home} (6 roles)`);
-    expect(output.some((line) => line.startsWith("archive: "))).toBe(true);
-    expect(await readFile(join(home, "config.toml"), "utf8")).not.toContain("[agents.observer]");
-    await expect(access(join(home, "agents", "observer.toml"))).rejects.toThrow();
+    const archive = output.find((line) => line.startsWith("archive: "))!.slice(9);
+    expect(await readFile(join(archive, "explorer.toml"))).toEqual(await readFile(join(legacy, "agents/explorer.toml")));
+    expect(await readFile(join(home, "agents/explorer.toml"), "utf8")).toBe(
+      await readFile(join(process.cwd(), "presets/openai-6/agents/explorer.toml"), "utf8"),
+    );
+    expect(await readFile(join(home, "config.toml"), "utf8")).toContain('approval_policy = "on-request"');
+    await expect(access(join(home, "agents/librarian.toml"))).rejects.toThrow();
   });
 
   it("upgrades two managed Skills to three and preserves archived and unrelated content", async () => {

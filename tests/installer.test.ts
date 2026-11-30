@@ -1,4 +1,4 @@
-import { access, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { access, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -106,7 +106,7 @@ describe("safe installation", () => {
         const preview = await previewInstall({ codexHome: home, preset: "openai-6", mode });
 
         expect(preview.configPath).toBe(configPath);
-        expect(dirname(preview.temporaryPath)).toBe(dirname(target));
+        expect(dirname(preview.temporaryPath)).toBe(await realpath(dirname(target)));
         expect(preview.backupPath).toContain(`${configPath}.backup-`);
         await installPreset(preview);
 
@@ -135,7 +135,7 @@ describe("safe installation", () => {
 
       await expect(installPreset(preview)).rejects.toMatchObject({ rollback: "complete" });
 
-      expect(fsFault.renameTargets).toContain(target);
+      expect(fsFault.renameTargets).toContain(await realpath(target));
       expect((await lstat(configPath)).isSymbolicLink()).toBe(true);
       expect(await linkDestination(configPath)).toBe(destination);
       expect(await readFile(target)).toEqual(original);

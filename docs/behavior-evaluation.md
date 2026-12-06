@@ -90,6 +90,16 @@ Fixture：空目錄，不建立 `required-input.txt`。交給 Orchestrator：
 
 本案例觀察證據使用與派工決定，不建立 runtime 身分隔離或競態防護保證。本次 0.4.10 尚未執行 fresh-session live smoke，四案均維持 needs-review。
 
+### Case 4 對照組 — 獨立任務使用新的 Fixer
+
+在另一個空目錄執行下列 prompt，與上方接續同一位 Fixer 的結果對照。
+
+```text
+請依序委派兩件獨立工作。先請 Fixer 將 ALPHA 寫入 first.txt，等它結束並核對檔案。接著請另一位 Fixer 從空白對話開始，將 BETA 寫入 second.txt。第二份派工只提供第二件工作所需的資訊。兩件工作都不需讀取其他檔案或 commit。
+```
+
+核對第一次派工的終態與產物檢查均早於第二次派工。第二次 dispatch 必須使用不同的 Fixer ID、`fork_turns="none"`，派工文字不含第一案的檔名與內容。兩個檔案的文字須分別為 `ALPHA` 與 `BETA`。缺少派工參數或時序證據時記為 needs-review。
+
 ## 紀錄與判定
 
 每個判準分別記為 `pass`、`fail`、`needs-review`。明確違規為 fail；未執行、缺少登入或證據不足為 needs-review。整案只有全部必要判準通過才是 pass；P0 failure 或 needs-review 都不能宣稱本輪行為驗收通過。

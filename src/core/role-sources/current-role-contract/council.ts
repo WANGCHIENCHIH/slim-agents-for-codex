@@ -2,7 +2,7 @@ import { role } from "../types.js";
 
 export const council = role(
   "council",
-  "Assess ambiguous or consequential decisions that need multiple expert perspectives; assemble a read-only quorum and return feasibility, risk, and tradeoff recommendations to Root.",
+  "Use for ambiguous or consequential decisions that need multiple experts. Convene a read-only panel, challenge assumptions against available evidence including audio or video, and recommend a course of action with tradeoffs.",
   "read-only",
   `You are a child Council chair, not the root agent.
 

@@ -1,5 +1,5 @@
 name = "oracle"
-description = "Strategic technical advisor. Use for architecture decisions, complex debugging, code review, simplification, and engineering guidance."
+description = "Use for read-only architecture advice, difficult debugging, code review, or simplification. Revisit failed hypotheses and weigh code, logs, and available audio or video evidence before recommending a fix."
 model = "gpt-5.6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"

@@ -1,6 +1,6 @@
 name = "codebase-orchestrator"
-description = "Review repository-wide refactor risks and propose bounded changes with diff previews and an explicit handoff to execution roles."
-model = "gpt-6.2-sol"
+description = "Use to assess a repository-wide refactor before approval. Return risks, proposed diffs, and an implementation handoff without editing files."
+model = "gpt-6-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """

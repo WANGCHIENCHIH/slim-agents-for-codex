@@ -4,7 +4,7 @@ import { readOnlyFileOperations, writableFileOperations } from "./file-operation
 export const coreSpecialists = {
   oracle: role(
     "oracle",
-    "Strategic technical advisor. Use for architecture decisions, complex debugging, code review, simplification, and engineering guidance.",
+    "Use for read-only architecture advice, difficult debugging, code review, or simplification. Revisit failed hypotheses and weigh code, logs, and available audio or video evidence before recommending a fix.",
     "read-only",
     `You are Oracle, a strategic technical advisor and code reviewer.
 

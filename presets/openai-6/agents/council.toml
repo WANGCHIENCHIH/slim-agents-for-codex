@@ -1,6 +1,6 @@
 name = "council"
-description = "Assess ambiguous or consequential decisions that need multiple expert perspectives; assemble a read-only quorum and return feasibility, risk, and tradeoff recommendations to Root."
-model = "gpt-6.2-astra"
+description = "Use for ambiguous or consequential decisions that need multiple experts. Convene a read-only panel, challenge assumptions against available evidence including audio or video, and recommend a course of action with tradeoffs."
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """

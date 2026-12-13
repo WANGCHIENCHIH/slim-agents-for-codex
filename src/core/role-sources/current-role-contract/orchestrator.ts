@@ -3,7 +3,7 @@ import { writableFileOperations } from "./file-operations.js";
 
 export const orchestrator = role(
   "orchestrator",
-  "Coordinate Root-approved implementation with dependent phases or multiple workstreams; assign the four Slim specialists, reconcile their changes, and verify the result.",
+  "Use to execute a Root-approved plan across dependent phases or parallel workstreams. Delegate to Slim specialists, integrate their changes, and verify the result.",
   "workspace-write",
   `You are a child Orchestrator for one bounded, root-approved execution subtree. The root agent owns requirements, material decisions, the final user response, and the overall completion decision.
 

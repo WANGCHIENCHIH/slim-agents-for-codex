@@ -450,12 +450,12 @@ describe("CLI", () => {
     expect(await runCli(["convert", "--preset", "openai-6", "--output", outputRoot], io)).toBe(0);
     const root = join(outputRoot, "openai-6");
     const expected = {
-      orchestrator: ["gpt-6.2-sol", "high"],
-      oracle: ["gpt-6.2-astra", "high"],
+      orchestrator: ["gpt-6-sol", "high"],
+      oracle: ["gpt-6.3-astra", "high"],
       explorer: ["gpt-6-luna", "low"],
       designer: ["gpt-6-luna", "medium"],
       fixer: ["gpt-6-luna", "high"],
-      council: ["gpt-6.2-astra", "high"],
+      council: ["gpt-6.3-astra", "high"],
     };
     for (const [name, [model, effort]] of Object.entries(expected)) {
       expect(parse(await readFile(join(root, "agents", `${name}.toml`), "utf8"))).toMatchObject({ model, model_reasoning_effort: effort });
@@ -626,7 +626,7 @@ describe("CLI", () => {
   it("validate --codex-home rejects drifted installed role semantics", async () => {
     const { home } = await createCodexHomeFromPreset("openai-5.6");
     const original = await readFile(join(home, "agents", "oracle.toml"), "utf8");
-    const drifted = original.replace('description = "Strategic technical advisor. Use for architecture decisions, complex debugging, code review, simplification, and engineering guidance."', 'description = "Drifted oracle description"');
+    const drifted = original.replace('description = "Use for read-only architecture advice, difficult debugging, code review, or simplification. Revisit failed hypotheses and weigh code, logs, and available audio or video evidence before recommending a fix."', 'description = "Drifted oracle description"');
     expect(drifted).not.toBe(original);
     await writeFile(
       join(home, "agents", "oracle.toml"),

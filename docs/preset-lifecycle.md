@@ -6,7 +6,7 @@ A Preset ID identifies one supported OpenAI model generation. The current source
 
 | Role | Model | Reasoning effort |
 | --- | --- | --- |
-| orchestrator | gpt-6-sol | high |
+| orchestrator | gpt-6.1-sol | high |
 | oracle | gpt-6.3-astra | high |
 | explorer | gpt-6-luna | low |
 | designer | gpt-6-luna | medium |

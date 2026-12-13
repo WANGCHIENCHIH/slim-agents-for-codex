@@ -450,7 +450,7 @@ describe("CLI", () => {
     expect(await runCli(["convert", "--preset", "openai-6", "--output", outputRoot], io)).toBe(0);
     const root = join(outputRoot, "openai-6");
     const expected = {
-      orchestrator: ["gpt-6-sol", "high"],
+      orchestrator: ["gpt-6.1-sol", "high"],
       oracle: ["gpt-6.3-astra", "high"],
       explorer: ["gpt-6-luna", "low"],
       designer: ["gpt-6-luna", "medium"],

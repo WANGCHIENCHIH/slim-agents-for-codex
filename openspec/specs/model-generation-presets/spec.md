@@ -188,7 +188,7 @@ The change SHALL be accepted through public CLI behavior rather than tests coupl
 
 | Role | Model | Effort |
 | --- | --- | --- |
-| orchestrator | gpt-6-sol | high |
+| orchestrator | gpt-6.1-sol | high |
 | oracle | gpt-6.3-astra | high |
 | explorer | gpt-6-luna | low |
 | designer | gpt-6-luna | medium |

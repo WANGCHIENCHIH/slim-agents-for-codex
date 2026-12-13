@@ -1,6 +1,6 @@
 name = "workflow-orchestrator"
 description = "Use to plan a multi-stage Codex workflow before execution. Define owners, dependencies, handoffs, and acceptance checks in a read-only plan."
-model = "gpt-6-sol"
+model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """

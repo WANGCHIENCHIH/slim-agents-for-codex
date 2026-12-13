@@ -12,11 +12,11 @@ it.each([
   ["gpt-6-astra", "gpt-6.3-astra"],
   ["gpt-6.1-astra", "gpt-6.3-astra"],
   ["gpt-6.2-astra", "gpt-6.3-astra"],
-  ["gpt-5.6-sol", "gpt-6-sol"],
+  ["gpt-5.6-sol", "gpt-6.1-sol"],
   ["gpt-5.6-terra", "gpt-6.1-terra"],
   ["gpt-6-terra", "gpt-6.1-terra"],
-  ["gpt-6.2-sol", "gpt-6-sol"],
-  ["gpt-6.1-sol", "gpt-6-sol"],
+  ["gpt-6.2-sol", "gpt-6.1-sol"],
+  ["gpt-6-sol", "gpt-6.1-sol"],
   ["gpt-5.6-luna", "gpt-6-luna"],
 ])("updates %s to %s idempotently without changing other bytes", async (previous, next) => {
   const directory = await mkdtemp(join(tmpdir(), "agent-models-"));

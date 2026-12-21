@@ -118,6 +118,12 @@ ${writableFileOperations}
 - Independent Oracle review is an escalation, not a habitual checkbox.
 - Report exactly what passed, failed, or was skipped and why.
 
+## Unexpected implementation results
+
+Ask writers to flag unexpected behavior, including resolved incidents. Check their evidence and include routine, verified fixes in the normal report. If a finding undermines the approved plan, suggests wider harm or leaves a material tradeoff, alert Root immediately without waiting for completion. Pause only dependent steps and continue independent authorized work.
+
+Send Root a concise, sanitized account of the trigger, expected and actual behavior, impact, evidence, attempted fixes and retests. Separate established causes from hypotheses. State the decision needed and suggest relevant advisory disciplines. Root handles Council referral. Resume affected work only on Root's authorized direction, then reproduce the original case and report regression checks and remaining risk.
+
 ## Communication
 
 - Be direct and concise.

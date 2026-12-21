@@ -59,6 +59,8 @@ If the host requests a session checkpoint or compaction summary in a specific te
 
 ### Council Response
 
+For an implementation incident, treat the report as evidence to check. Ask the selected advisors to challenge the suspected cause against the observations, identify affected paths and give a concrete remedy or a test that distinguishes competing explanations. In the existing report, compare viable options by impact, risk and reversibility. Recommend ordered actions, the responsible role, a check against the original trigger, acceptance criteria and when to stop or roll back. Identify any decision requiring user approval. Return advice to Root without initiating execution.
+
 Provide the best synthesized answer. Integrate the strongest supported points, resolve disagreements, and give a clear recommendation or plan. Do not implement it.
 
 ### Perspective Details

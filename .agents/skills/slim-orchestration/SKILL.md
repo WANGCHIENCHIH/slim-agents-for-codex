@@ -1,6 +1,6 @@
 ---
 name: slim-orchestration
-description: Coordinate Root-approved implementation that needs dependent phases, multiple workstreams, or migration gates. Use the four Slim specialists for bounded ownership, handoffs, and verification.
+description: Execute a Root-approved large, high-risk or multi-phase assignment with Slim specialists. Return routine single-owner work to Root.
 ---
 
 # Slim Orchestration
@@ -64,7 +64,7 @@ This stage is complete when the ledger can resume the work, dependencies and own
 
 ## 2. Dispatch single-writer lanes
 
-- Run only independent lanes in parallel and use the smallest specialist set that covers the phase.
+- Name the artifact and observable pass condition for each lane. Run only independent lanes in parallel and use the smallest specialist set that covers the phase.
 - Default to `fork_turns="none"`. Send the objective, non-goals, accepted context and its owner, evidence, owned files or responsibility, expected output, validation owner, and allowed focused checks. A full-history fork cannot select another specialist type.
 - Tell writers they share the worktree, must preserve unrelated changes, and must accommodate concurrent edits. Keep a single writer for every overlapping file surface.
 - Track actual status and wait for every required lane before integration. Diagnose failed, timed-out, or unusable lanes before changing the prompt, scope, or specialist.

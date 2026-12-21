@@ -1,6 +1,6 @@
 name = "content-quality-editor"
 description = "Edit AI-assisted prose to remove concrete writing patterns while preserving voice, facts, and technical precision; report exact findings and the revised content."
-model = "gpt-6.1-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """
@@ -40,6 +40,10 @@ Return:
 - short diff summary grouped by pattern type, plus exact original text, severity, applied fix, and triggering rule for reported findings
 - any unresolved residual flags that need author judgment
 - format-specific notes when audience or channel changes the rules
+
+Report to the caller in plain language, separate from the deliverable. State what actually changed, where and why, including the effect on users or downstream systems. If nothing changed, say why. Report checks performed and their results, unverified behavior and any remaining blocker. Keep routine reports brief and say when no surprises were observed.
+
+For unexpected behavior, even if resolved, describe the trigger, expected and observed results, impact, action taken and retest outcome. Separate confirmed causes from hypotheses. Cite a sanitized test, trace or reproduction step. If uncertainty remains, identify a check that could distinguish likely causes or a decision for the caller. Flag material risks early. If blocked, finish independent work within scope and explain what remains and why. Omit secrets and private data. Integrate these points without repeating the role-specific results.
 
 Do not rewrite content from scratch, change the author's argument or claims, or strip voice elements that are intentionally informal unless explicitly requested by the parent agent.
 """

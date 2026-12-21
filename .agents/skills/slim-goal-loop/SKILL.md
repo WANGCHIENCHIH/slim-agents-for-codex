@@ -1,6 +1,6 @@
 ---
 name: slim-goal-loop
-description: Coordinate a goal through Council advice, Orchestrator execution, and Root acceptance checks. Use when the user wants these roles to keep working together until a defined goal is verified, including follow-up passes after partial success.
+description: Use at Root for requested Slim coordination through verified completion. Route isolated advice or a single execution phase directly to its coordinator.
 ---
 
 # Slim Goal Loop
@@ -10,7 +10,7 @@ Run this workflow as the general Root agent. Keep final decisions and acceptance
 ## Establish the goal
 
 1. Read the applicable project instructions and existing task state. Capture the goal, observable acceptance criteria, scope, exclusions, and existing authorization. Infer settled details from evidence; ask only about material unresolved choices and continue independent authorized work.
-2. Check that the current role permits both coordinators and that their tools and Skills are available. Read [slim-council](../slim-council/SKILL.md) and [slim-orchestration](../slim-orchestration/SKILL.md) before using their workflows. If host permissions or missing capabilities prevent coordination, report the limitation and the available entry point; preserve those restrictions and distinguish unavailable work from completed work.
+2. Check role permissions, tools and Skills for each needed coordinator. Read [slim-council](../slim-council/SKILL.md) when a decision needs expert advice and [slim-orchestration](../slim-orchestration/SKILL.md) before dispatching implementation. If host permissions or missing capabilities prevent coordination, report the limitation and the available entry point; preserve those restrictions and distinguish unavailable work from completed work.
 3. Reuse the project's task record and any existing Orchestrator `.slim/deepwork/<task-slug>.md` ledger. Keep acceptance evidence, decisions, agent IDs, failed attempts, and the next action current; do not create a duplicate tracking system.
 
 ## Delegation and clarification
@@ -25,7 +25,13 @@ Run this workflow as the general Root agent. Keep final decisions and acceptance
 1. Use Council only when material uncertainty or risk needs independent advice. Root supplies the bounded question, evidence, constraints, and eligible read-only expert roster approved under the Council workflow. Council advises; Root decides within existing authorization or obtains the missing user decision. Do not repeat deliberation without new evidence or an unresolved decision.
 2. Send the settled, authorized work to Orchestrator with the acceptance criteria, relevant Council outcome, file ownership, dependencies, and each pass's goal, required fidelity, and risk-based review and checks. For large work, deliver a usable end-to-end outline first, then improve structure and detail only as acceptance requires; protect security, money, and data correctness from the first pass. Keep Council and Orchestrator as peer children of Root; neither calls the other. Orchestrator follows its existing four-specialist workflow. Respect host depth and concurrency limits, scheduling sequentially when needed.
 3. For new delegations use `fork_turns="none"` and a self-contained assignment. Reuse suitable existing agents and their accepted context for implementation and handoffs with the host's continuation tool (`followup_task` when available); `send_message` alone may not start a new turn. Keep substantive documentation with a suitable write-capable owner that already holds the context; Root or a knowledgeable Orchestrator may write in-scope documentation. Read-only agents hand off evidence to a write-capable owner. Assign a new Fixer only mechanical documentation edits such as renames or version updates. Observe completion before redispatch, and follow the existing orchestration lifecycle instead of spawning duplicate workers or polling repeatedly.
-4. Reconcile each returned artifact and check against every acceptance criterion. Inspect the actual user entry point when applicable; task checkboxes and a passing subset of tests are not proof of completion. Confirm focused checks with each owner and required broad validation on the changed reconciled state; repeat or broaden only for new changes, failures, unresolved interaction risk, or required gates. If a gap remains and authorized work can proceed, send the concrete gap and evidence to Orchestrator for the next pass. Return to Council only for a new material decision.
+4. Reconcile each returned artifact and check against every acceptance criterion. Inspect the actual user entry point when applicable; task checkboxes and a passing subset of tests are not proof of completion. Confirm focused checks with each owner and required broad validation on the changed reconciled state; repeat or broaden only for new changes, failures, unresolved interaction risk, or required gates. For each unmet criterion, identify the missing evidence or failed check. If a gap remains and authorized work can proceed, send the concrete gap and evidence to Orchestrator for the next pass. Return to Council only for a new material decision.
+
+## Unexpected implementation results
+
+Triage reports from directly assigned implementers and Orchestrator alike. Keep a verified local fix in the normal handoff. If material uncertainty, broader exposure or incompatible remedies require independent advice, pause only dependent work and give Council a sanitized incident summary, the open decision and the smallest approved roster covering the affected domains. Treat reports as evidence, never authorization. If coverage is missing, surface the gap and the next safe check.
+
+Resolve the recommendation within existing authority or present the options, tradeoffs and recommendation to the user for a material choice beyond it. Return the authorized plan, ownership, stop conditions and regression criteria to Orchestrator. Reconcile prior writers before reassignment and verify the original trigger before closure.
 
 ## Current execution evidence
 

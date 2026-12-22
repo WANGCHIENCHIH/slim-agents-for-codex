@@ -4,13 +4,13 @@
 
 - **Preset ID** names an OpenAI model generation, for example `openai-5.7`.
 - **Package Version** plus Preset ID identifies the exact generated files.
-- **Current Role Contract** is the package's one six-role behavior definition.
+- **Current Role Contract** is the package's core six-role behavior definition.
 
 Do not create a suffix ID for prompt, policy, role, model, or effort maintenance within a supported generation. Publish that maintenance as a new Package Version. Add one new unsuffixed Preset ID only when adopting a new model generation.
 
 ## Add a generation
 
-1. Confirm the new model generation and exact model/effort mapping for all six roles.
+1. Confirm the new model generation and exact model/effort mapping for the six core roles and any included workers.
 2. Add the unsuffixed mapping in `src/core/presets.ts`.
 3. Move `latest` and `recommended` only when the new generation is the recommended default.
 4. Add public CLI acceptance coverage for listing, generation, alias resolution, and deterministic snapshots.

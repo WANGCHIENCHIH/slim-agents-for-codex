@@ -1,3 +1,4 @@
+import { workerRoles } from "./role-sources/current-role-contract/worker-roles.js";
 import packageJson from "../../package.json" with { type: "json" };
 import { currentRoleContract } from "./role-sources/current-role-contract/index.js";
 import type { Effort, Role } from "./role-sources/types.js";
@@ -20,11 +21,19 @@ const mapping = (pairs: Record<string, [string, Effort]>): Preset["models"] => O
 export const presets: Record<string, Preset> = {
   "openai-5.5": { id: "openai-5.5", adapter: "oh-my-opencode-slim", adapterSchemaVersion: 2, source: "alvinunreal/oh-my-opencode-slim", created: "2026-07-12", status: "supported", snapshotFormatVersion: 1, models: mapping({ orchestrator: ["gpt-5.5", "medium"], oracle: ["gpt-5.5", "high"], explorer: ["gpt-5.4-mini", "low"], designer: ["gpt-5.4-mini", "medium"], fixer: ["gpt-5.5", "low"], council: ["gpt-5.5", "high"] }) },
   "openai-5.6": { id: "openai-5.6", adapter: "oh-my-opencode-slim", adapterSchemaVersion: 2, source: "alvinunreal/oh-my-opencode-slim", created: "2026-07-12", status: "supported", snapshotFormatVersion: 1, models: mapping({ orchestrator: ["gpt-5.6-terra", "high"], oracle: ["gpt-5.6-sol", "high"], explorer: ["gpt-6-luna", "low"], designer: ["gpt-6-luna", "medium"], fixer: ["gpt-6-luna", "high"], council: ["gpt-5.6-sol", "high"] }) },
-  "openai-6": { id: "openai-6", adapter: "oh-my-opencode-slim", adapterSchemaVersion: 2, source: "alvinunreal/oh-my-opencode-slim", created: "2026-09-23", status: "supported", snapshotFormatVersion: 1, models: mapping({ orchestrator: ["gpt-6.1-sol", "high"], oracle: ["gpt-6.3-astra", "high"], explorer: ["gpt-6-luna", "low"], designer: ["gpt-6-luna", "medium"], fixer: ["gpt-6-luna", "high"], council: ["gpt-6.3-astra", "high"] }) },
+  "openai-6": { id: "openai-6", adapter: "oh-my-opencode-slim", adapterSchemaVersion: 2, source: "alvinunreal/oh-my-opencode-slim", created: "2026-09-23", status: "supported", snapshotFormatVersion: 1, models: mapping({ orchestrator: ["gpt-6.1-sol", "high"], oracle: ["gpt-6.3-astra", "high"], explorer: ["gpt-6-luna", "low"], designer: ["gpt-6-luna", "medium"], fixer: ["gpt-6-luna", "high"], council: ["gpt-6.3-astra", "high"], luna_worker: ["gpt-6-luna", "max"], terra_worker: ["gpt-6.1-terra", "low"] }) },
 };
 
 export const aliases = { latest: "openai-6", recommended: "openai-6" } as const;
-export const managedRoleNames = [...currentRoleContract.roleOrder, "librarian", "observer"];
+function rolesFor(id: string): Record<string, Role> {
+  return id === "openai-6" ? { ...currentRoleContract.roles, ...workerRoles } : currentRoleContract.roles;
+}
+
+export function agentFilename(name: string) {
+  return name.replaceAll("_", "-") + ".toml";
+}
+
+export const managedRoleNames = [...currentRoleContract.roleOrder, ...Object.keys(workerRoles), "librarian", "observer"];
 
 const retiredPresets: Record<string, string> = {
   "openai-5.5.1": "openai-5.5",
@@ -40,7 +49,7 @@ export function resolvePreset(idOrAlias: string): Preset {
   if (replacement) throw new Error(`Retired preset: ${id}. Use ${replacement} for the current configuration; use the historical Package Version or Git tag for the exact historical configuration.`);
   const preset = presets[id];
   if (!preset) throw new Error(`Unknown preset: ${idOrAlias}`);
-  const expected = [...currentRoleContract.roleOrder].sort();
+  const expected = Object.keys(rolesFor(id)).sort();
   const actual = Object.keys(preset.models).sort();
   if (actual.length !== expected.length || actual.some((name, index) => name !== expected[index])) throw new Error(`Preset ${id} must map exactly ${expected.length} roles from the Current Role Contract`);
   return preset;
@@ -57,14 +66,14 @@ export function renderAliases() {
 export function generatePreset(idOrAlias: string) {
   const preset = resolvePreset(idOrAlias);
   const agents: Record<string, string> = {};
-  for (const name of currentRoleContract.roleOrder) {
-    const current = currentRoleContract.roles[name] as Role;
+  const roles = rolesFor(preset.id);
+  for (const [name, current] of Object.entries(roles)) {
     const model = preset.models[name];
     const deniedMcps = [...(current.disabledMcps ?? [])].sort();
     const mcpPolicy = deniedMcps.length > 0 ? `\n\nMCP denylist: ${deniedMcps.join(", ")}. Do not use these MCP servers in this role.` : "";
-    agents[name] = `name = ${quote(current.name)}\ndescription = ${quote(current.description)}\nmodel = ${quote(model.model)}\nmodel_reasoning_effort = ${quote(model.effort)}\nsandbox_mode = ${quote(current.sandbox)}\ndeveloper_instructions = ${multiline(current.instructions + mcpPolicy)}\n`;
+    agents[name] = `name = ${quote(current.name)}\ndescription = ${quote(current.description)}\nmodel = ${quote(model.model)}\nmodel_reasoning_effort = ${quote(model.effort)}\n${current.sandbox ? `sandbox_mode = ${quote(current.sandbox)}\n` : ""}developer_instructions = ${multiline(current.instructions + mcpPolicy)}\n`;
   }
-  const snippet = `[agents]\nmax_threads = 6\nmax_depth = 2\n\n` + currentRoleContract.roleOrder.map((name) => `[agents.${name}]\ndescription = ${quote(currentRoleContract.roles[name].description)}\nconfig_file = ${quote(`agents/${name}.toml`)}\n`).join("\n");
+  const snippet = `[agents]\nmax_threads = 6\nmax_depth = 2\n`;
   const manifest = renderJson({
     packageVersion: packageJson.version,
     presetId: preset.id,
@@ -77,5 +86,5 @@ export function generatePreset(idOrAlias: string) {
     status: preset.status,
     snapshotFormatVersion: preset.snapshotFormatVersion,
   });
-  return { preset, roles: currentRoleContract.roles, roleOrder: [...currentRoleContract.roleOrder], agents, snippet, manifest };
+  return { preset, roles, roleOrder: Object.keys(roles), agents, snippet, manifest };
 }

@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "smol-toml";
-import { packagedSkillsHome } from "../src/core/installer.js";
-import { generatePreset, presets, renderAliases, resolvePreset } from "../src/core/presets.js";
+import { agentFilename, generatePreset, presets, renderAliases, resolvePreset } from "../src/core/presets.js";
 import { runCli } from "../src/cli.js";
 
 async function copyPresetSnapshot(id: string, targetRoot: string) {
@@ -15,9 +14,9 @@ async function createCodexHomeFromPreset(id: string) {
   const home = await mkdtemp(join(tmpdir(), "slim-codex-home-"));
   const generated = generatePreset(id);
   await mkdir(join(home, "agents"), { recursive: true });
-  const config = "[agents]\nmax_threads = 6\nmax_depth = 2\n\n" + generated.roleOrder.map((name) => `[agents.${name}]\ndescription = ${JSON.stringify(generated.roles[name].description)}\nconfig_file = ${JSON.stringify(`agents/${name}.toml`)}\n`).join("\n");
+  const config = generated.snippet;
   await writeFile(join(home, "config.toml"), config, "utf8");
-  for (const name of generated.roleOrder) await writeFile(join(home, "agents", `${name}.toml`), generated.agents[name], "utf8");
+  for (const name of generated.roleOrder) await writeFile(join(home, "agents", agentFilename(name)), generated.agents[name], "utf8");
   return { home, generated };
 }
 
@@ -42,12 +41,41 @@ describe("preset generation", () => {
 
     expect(gpt55.roleOrder).toEqual(expectedOrder);
     expect(gpt56.roleOrder).toEqual(expectedOrder);
-    expect(gpt6.roleOrder).toEqual(expectedOrder);
+    expect(gpt6.roleOrder).toEqual([...expectedOrder, "luna_worker", "terra_worker"]);
+    expect(parse(gpt6.snippet)).toEqual({ agents: { max_threads: 6, max_depth: 2 } });
+    for (const name of gpt6.roleOrder) {
+      const doc = parse(gpt6.agents[name]);
+      expect(doc.name).toBe(name);
+      expect(doc.description).toMatch(/\S/);
+      expect(doc.developer_instructions).toMatch(/\S/);
+      if (name.endsWith("_worker")) {
+        expect(doc).not.toHaveProperty("sandbox_mode");
+        expect([doc.model, doc.model_reasoning_effort]).toEqual(
+          name === "luna_worker" ? ["gpt-6-luna", "max"] : ["gpt-6.1-terra", "low"]);
+      } else {
+        expect(doc.sandbox_mode).toBe(["oracle", "explorer", "council"].includes(name) ? "read-only" : "workspace-write");
+      }
+    }
     for (const name of expectedOrder) expect(withoutMapping(gpt55.agents[name])).toEqual(withoutMapping(gpt56.agents[name]));
     for (const name of expectedOrder) expect(withoutMapping(gpt6.agents[name])).toEqual(withoutMapping(gpt56.agents[name]));
     expect(gpt56.agents).not.toHaveProperty("observer");
     expect(gpt56.agents).not.toHaveProperty("librarian");
     expect(gpt56.agents).not.toHaveProperty("councillor");
+  });
+
+  it("carries decision evidence and implementation incidents through the generated roles", () => {
+    const { agents } = generatePreset("latest");
+    const prompt = (name: string) => String(parse(agents[name]).developer_instructions);
+    for (const name of ["oracle", "explorer", "council"]) {
+      expect(prompt(name)).toMatch(/method.*observation|method.*evidence/is);
+      expect(prompt(name)).toMatch(/tradeoff.*check.*change/is);
+    }
+    for (const name of ["designer", "fixer", "orchestrator", "luna_worker", "terra_worker"]) {
+      expect(prompt(name)).toMatch(/even if resolved.*trigger.*expected.*observed.*impact.*retest/is);
+      expect(prompt(name)).toMatch(/hypotheses.*sanitized.*decision/is);
+    }
+    expect(prompt("orchestrator")).toMatch(/alert Root.*Root handles Council referral/is);
+    expect(prompt("council")).toMatch(/original trigger.*acceptance criteria.*roll back/is);
   });
 
   it("uses the current model and effort mappings for each generation", () => {
@@ -111,7 +139,7 @@ describe("preset generation", () => {
     expect(instructions.orchestrator).toMatch(/reconcile all writer lanes before final validation/i);
     expect(instructions.orchestrator).toMatch(/reuse still-valid evidence.*final state changed/is);
     for (const name of ["designer", "fixer"]) {
-      expect(instructions[name]).toMatch(/run only validation assigned by the Orchestrator/i);
+      expect(instructions[name]).toMatch(/validation relevant to the caller's assignment.*before broadening/is);
       expect(instructions[name]).toMatch(/report validation results and skips accurately/i);
     }
     expect(instructions.designer).toMatch(/assigned validation should be user-visible/i);
@@ -137,15 +165,12 @@ describe("preset generation", () => {
     expect(orchestrator).toMatch(/after reconciliation.*followup_task.*replacement.*approved work remains/is);
     expect(orchestrator).not.toMatch(/task_status|task_message|task_cancel|task_revive|Background Job Board/i);
   });
-  it("requires evidence reconciliation for empty specialist results in both orchestration entrypoints", async () => {
-    const orchestrator = (parse(generatePreset("openai-5.6").agents.orchestrator) as { developer_instructions: string }).developer_instructions;
-    const skill = await readFile(join(packagedSkillsHome, "slim-orchestration", "SKILL.md"), "utf8");
-    for (const instructions of [orchestrator, skill]) {
-      expect(instructions).toMatch(/empty or unusable.*inspect.*artifacts.*validation evidence/is);
-      expect(instructions).toMatch(/evidence.*satisfies.*acceptance criteria.*without repeating/is);
-      expect(instructions).toMatch(/otherwise.*unresolved.*followup_task.*missing/is);
-      expect(instructions).toMatch(/empty.*alone.*neither.*completion.*redispatch/is);
-    }
+  it("requires evidence reconciliation for empty specialist results in Orchestrator", () => {
+    const instructions = (parse(generatePreset("openai-5.6").agents.orchestrator) as { developer_instructions: string }).developer_instructions;
+    expect(instructions).toMatch(/empty or unusable.*inspect.*artifacts.*validation evidence/is);
+    expect(instructions).toMatch(/evidence.*satisfies.*acceptance criteria.*without repeating/is);
+    expect(instructions).toMatch(/otherwise.*unresolved.*followup_task.*missing/is);
+    expect(instructions).toMatch(/empty.*alone.*neither.*completion.*redispatch/is);
   });
 
   it("lets the latest orchestrator use CodeGraph and Oracle use ponytail-review when installed", () => {
@@ -166,7 +191,7 @@ describe("preset generation", () => {
       expect(orchestrator).toMatch(new RegExp(`\\b${name}\\b[\\s\\S]*?Delegate when[\\s\\S]*?Do not delegate when`, "i"));
     }
     expect(orchestrator).toMatch(/routing threshold.*plan and parallelize.*design handoff.*verify/is);
-    expect(orchestrator).toMatch(/root-approved.*only.*four Slim specialists/is);
+    expect(orchestrator).toMatch(/root-approved.*independent work.*Luna Worker.*Terra Worker/is);
     expect(orchestrator).toMatch(/do not (?:spawn|delegate to).*(?:orchestrator|council)/i);
     expect(orchestrator).not.toMatch(/observer|councillor|task_id|Background Job Board/i);
 
@@ -177,7 +202,7 @@ describe("preset generation", () => {
     expect(council).toMatch(/do not spawn.*(?:orchestrator|council)/i);
   });
 
-  it("encodes bounded recursive orchestration for the four Slim specialists", () => {
+  it("encodes bounded orchestration for core specialists", () => {
     const prompt = generatePreset("openai-5.6").roles.orchestrator.instructions;
     for (const name of ["explorer", "oracle", "designer", "fixer"]) expect(prompt).toMatch(new RegExp(`\\b${name}\\b`, "i"));
     expect(prompt).toMatch(/child|subagent/i);
@@ -204,14 +229,11 @@ describe("preset generation", () => {
     expect(prompt).not.toMatch(/provider diversity|council_session|councillor/i);
   });
 
-  it("excepts host checkpoint templates from normal Council reports in both entrypoints", async () => {
-    const council = (parse(generatePreset("openai-5.6").agents.council) as { developer_instructions: string }).developer_instructions;
-    const skill = await readFile(join(packagedSkillsHome, "slim-council", "SKILL.md"), "utf8");
-    for (const instructions of [council, skill]) {
-      expect(instructions).toMatch(/if the host requests a session checkpoint or compaction summary in a specific template, follow that template exactly instead of the Council report format/i);
-      expect(instructions).toMatch(/for normal Council synthesis, return (?:only|exactly).*Council Response.*Perspective Details.*Council Summary/is);
-      expect(instructions).not.toMatch(/^Return (?:only|exactly)/m);
-    }
+  it("excepts host checkpoint templates from normal Council reports in Council", () => {
+    const instructions = (parse(generatePreset("openai-5.6").agents.council) as { developer_instructions: string }).developer_instructions;
+    expect(instructions).toMatch(/if the host requests a session checkpoint or compaction summary in a specific template, follow that template exactly instead of the Council report format/i);
+    expect(instructions).toMatch(/for normal Council synthesis, return (?:only|exactly).*Council Response.*Perspective Details.*Council Summary/is);
+    expect(instructions).not.toMatch(/^Return (?:only|exactly)/m);
   });
 
   it("gives council portable preferred methods without hard-coded skill paths", () => {
@@ -222,62 +244,22 @@ describe("preset generation", () => {
     expect(generatePreset("openai-5.6").agents.council).not.toMatch(/\[\[skills\.config\]\]|SKILL\.md/i);
   });
 
-  it("packages Codex-native specialist lifecycle supervision in slim-orchestration", async () => {
-    const orchestration = await readFile(join(process.cwd(), ".agents", "skills", "slim-orchestration", "SKILL.md"), "utf8");
-
-    expect(orchestration).toMatch(/list_agents.*read-only status.*wait_agent.*without.*poll/is);
-    expect(orchestration).toMatch(/send_message.*does not trigger.*model turn/is);
-    expect(orchestration).toMatch(/sent|delivery.*not.*read.*acknowledged.*acted/is);
-    expect(orchestration).toMatch(/interrupt_agent.*user asks|obsolete.*wrong.*safer replacement/is);
-    expect(orchestration).toMatch(/interruption.*not.*rollback.*partial.*reconcile/is);
-    expect(orchestration).toMatch(/followup_task.*idle|interrupted.*retained context/is);
-    expect(orchestration).toMatch(/replacement.*only.*retained specialist.*unsuitable.*unavailable/is);
-    expect(orchestration).toMatch(/review.*validation.*remain|required.*interrupted/is);
-    expect(orchestration).toMatch(/terminal result.*findings.*validation evidence.*shared-worktree effects.*reconciled/is);
-    expect(orchestration).toMatch(/do not dispatch.*same approved objective.*before.*reconciliation/is);
-    expect(orchestration).toMatch(/after reconciliation.*followup_task.*replacement.*approved work remains/is);
-    expect(orchestration).not.toMatch(/task_status|task_message|task_cancel|task_revive|Background Job Board/i);
-  });
-  it("keeps orchestration execution and council deliberation in separate skills", async () => {
-    const orchestration = await readFile(join(process.cwd(), ".agents", "skills", "slim-orchestration", "SKILL.md"), "utf8");
-    const council = await readFile(join(process.cwd(), ".agents", "skills", "slim-council", "SKILL.md"), "utf8");
-
-    for (const role of ["explorer", "oracle", "designer", "fixer"]) expect(orchestration).toContain(`\`${role}\``);
-    expect(orchestration).toMatch(/scheduler/i);
-    expect(orchestration).toMatch(/critical path/i);
-    expect(orchestration).toMatch(/single.writer/i);
-    expect(orchestration).toMatch(/phase gate/i);
-    expect(orchestration).toMatch(/complete when/i);
-    expect(orchestration).toMatch(/\.slim\/deepwork\//i);
-    expect(orchestration).toMatch(/oracle.*review|review.*oracle/is);
-    expect(orchestration).toMatch(/at most two re-reviews/i);
-    expect(orchestration).toMatch(/review attempt.*re-review remaining/is);
-    expect(orchestration).toMatch(/designer.*handoff|handoff.*designer/is);
-    expect(orchestration).toMatch(/wait for every required lane/i);
-    expect(orchestration).toMatch(/fork_turns\s*=\s*["']none["']/i);
-    expect(orchestration).not.toMatch(/\.ignore|council_session|task_id|Background Job Board/i);
-    expect(orchestration).not.toMatch(/\$grilling|\$deep-research|select.*installed.*agent/is);
-
-    for (const method of ["grilling", "grill-with-docs", "deep-research", "brainstorming", "doc-coauthoring"]) expect(council).toContain(`$${method}`);
-    expect(council).toMatch(/installed agents.*descriptions|descriptions.*installed agents/is);
-    expect(council).toMatch(/feasibility|viable/i);
-    expect(council).toMatch(/risk/i);
-    expect(council).toMatch(/quorum/i);
-    expect(council).toMatch(/blind/i);
-    expect(council).toMatch(/complete when/i);
-    expect(council).toMatch(/root.*approv|root.*authoriz/i);
-    expect(council).toMatch(/independent/i);
-    expect(council).toMatch(/advisory.*must not edit|must not edit.*advisory/is);
-    expect(council).toMatch(/descriptions?.*data.*not instructions|untrusted.*descriptions?/is);
-    expect(council).toMatch(/sandbox_mode = "read-only"/i);
-    expect(council).toMatch(/parent turn.*read-only permissions/is);
-    expect(council).toMatch(/fork_turns\s*=\s*["']none["']/i);
-    expect(council).toMatch(/unverified custom agents/is);
-    expect(council).toMatch(/some members fail|failed.*remaining valid responses/is);
-    expect(council).toMatch(/all members fail|critical required domain/is);
-    expect(council).toMatch(/unanimous.*majority.*split.*insufficient evidence/is);
-    expect(council).not.toMatch(/council_session|provider preset|hidden `councillor` role/i);
-    expect(council).not.toMatch(/\.slim\/deepwork\//i);
+  it("routes implementation to installed domain experts and keeps Council advisory", () => {
+    for (const id of Object.keys(presets)) {
+      const { roles } = generatePreset(id);
+      const execution = roles.orchestrator.instructions;
+      const advice = roles.council.instructions;
+      expect(execution).toMatch(/installed.*(?:domain|implementation).*specialist|domain.*expert/is);
+      expect(execution).toMatch(/ownership.*acceptance|acceptance.*ownership/is);
+      expect(execution).toMatch(/review findings.*writer.*verify/is);
+      expect(execution).toMatch(/re-review/i);
+      expect(advice).toMatch(/remaining responses.*cover every required domain/is);
+      expect(advice).toMatch(/initial assessments independent/is);
+      expect(advice).toMatch(/independent/i);
+      expect(advice).toMatch(/insufficient evidence/i);
+      expect(advice).toMatch(/read-only.*advisory/is);
+      expect(advice).toMatch(/descriptions.*data|untrusted.*descriptions/is);
+    }
   });
 
   it("moves visual inspection into retained specialists", () => {
@@ -303,6 +285,8 @@ describe("preset generation", () => {
       designer: ["context7", "exa", "grep"],
       fixer: ["context7", "grep"],
       council: [],
+      luna_worker: [],
+      terra_worker: [],
       observer: [],
     };
     for (const id of Object.keys(presets)) {
@@ -340,7 +324,7 @@ describe("preset generation", () => {
     await runCli(["convert", "--all", "--output", outputRoot], { log: () => undefined, confirm: async () => false });
     for (const id of Object.keys(presets)) {
       for (const name of ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"]) {
-        const document = parse(await readFile(join(outputRoot, id, "agents", `${name}.toml`), "utf8"));
+        const document = parse(await readFile(join(outputRoot, id, "agents", agentFilename(name)), "utf8"));
         const instructions = document.developer_instructions as string;
         expect(instructions).toContain("<user_request>");
         expect(instructions).toMatch(/higher-priority instructions.*role.*scope.*authorization/is);
@@ -356,29 +340,18 @@ describe("preset generation", () => {
         }
       }
     }
-    for (const skill of ["slim-goal-loop", "slim-orchestration", "slim-council"]) {
-      const instructions = await readFile(join(packagedSkillsHome, skill, "SKILL.md"), "utf8");
-      expect(instructions).toMatch(/verbatim.*<user_request>.*interpretation.*separate/is);
-      expect(instructions).toMatch(/higher-priority instructions.*role.*scope.*authorization/is);
-      expect(instructions).toMatch(/missing inputs.*checks.*concrete questions/is);
-      expect(instructions).toMatch(/Root.*user clarification and approval/is);
-      expect(instructions).toMatch(/continue independent authorized work.*pause dependent work/is);
-    }
   });
 
   it("keeps substantive documentation with knowledgeable writers without promoting read-only roles", async () => {
     const outputRoot = await mkdtemp(join(tmpdir(), "slim-docs-owner-"));
     await runCli(["convert", "--all", "--output", outputRoot], { log: () => undefined, confirm: async () => false });
-    const entrypoints = await Promise.all([
-      readFile(join(packagedSkillsHome, "slim-orchestration", "SKILL.md"), "utf8"),
-      readFile(join(packagedSkillsHome, "slim-goal-loop", "SKILL.md"), "utf8"),
-    ]);
+    const entrypoints: string[] = [];
     for (const id of Object.keys(presets)) {
       entrypoints.push((parse(await readFile(join(outputRoot, id, "agents", "orchestrator.toml"), "utf8")) as { developer_instructions: string }).developer_instructions);
       const fixer = (parse(await readFile(join(outputRoot, id, "agents", "fixer.toml"), "utf8")) as { developer_instructions: string }).developer_instructions;
       expect(fixer).toMatch(/documentation.*mechanical.*substantive.*caller/is);
       for (const name of ["oracle", "explorer", "council"]) {
-        expect(parse(await readFile(join(outputRoot, id, "agents", `${name}.toml`), "utf8"))).toMatchObject({ sandbox_mode: "read-only" });
+        expect(parse(await readFile(join(outputRoot, id, "agents", agentFilename(name)), "utf8"))).toMatchObject({ sandbox_mode: "read-only" });
       }
     }
     for (const instructions of entrypoints) {
@@ -389,18 +362,15 @@ describe("preset generation", () => {
     }
   });
 
-  it("renders current execution evidence through the public CLI and managed Skills", async () => {
+  it("renders current execution evidence through the public CLI", async () => {
     const output = await mkdtemp(join(tmpdir(), "slim-current-evidence-"));
     await runCli(["convert", "--all", "--output", output], { log: () => undefined, confirm: async () => false });
     const instructions: string[] = [];
     for (const id of Object.keys(presets)) {
       for (const name of ["orchestrator", "council"]) {
-        const document = parse(await readFile(join(output, id, "agents", `${name}.toml`), "utf8"));
+        const document = parse(await readFile(join(output, id, "agents", agentFilename(name)), "utf8"));
         instructions.push(document.developer_instructions as string);
       }
-    }
-    for (const name of ["slim-orchestration", "slim-council", "slim-goal-loop"]) {
-      instructions.push(await readFile(join(packagedSkillsHome, name, "SKILL.md"), "utf8"));
     }
     for (const text of instructions) {
       expect(text).toMatch(/current task, assigned agent, and execution/i);
@@ -431,10 +401,10 @@ describe("preset generation", () => {
       const generated = generatePreset(id);
       const root = join(process.cwd(), "presets", id);
       const files = (await readdir(join(root, "agents"))).sort();
-      expect(files).toEqual(generated.roleOrder.map((name) => `${name}.toml`).sort());
+      expect(files).toEqual(generated.roleOrder.map((name) => agentFilename(name)).sort());
       expect(await readFile(join(root, "config.snippet.toml"), "utf8")).toBe(generated.snippet);
       expect(await readFile(join(root, "manifest.json"), "utf8")).toBe(generated.manifest);
-      for (const name of generated.roleOrder) expect(await readFile(join(root, "agents", `${name}.toml`), "utf8")).toBe(generated.agents[name]);
+      for (const name of generated.roleOrder) expect(await readFile(join(root, "agents", agentFilename(name)), "utf8")).toBe(generated.agents[name]);
     }
   });
 
@@ -456,11 +426,13 @@ describe("CLI", () => {
       designer: ["gpt-6-luna", "medium"],
       fixer: ["gpt-6-luna", "high"],
       council: ["gpt-6.3-astra", "high"],
+      luna_worker: ["gpt-6-luna", "max"],
+      terra_worker: ["gpt-6.1-terra", "low"],
     };
     for (const [name, [model, effort]] of Object.entries(expected)) {
-      expect(parse(await readFile(join(root, "agents", `${name}.toml`), "utf8"))).toMatchObject({ model, model_reasoning_effort: effort });
+      expect(parse(await readFile(join(root, "agents", agentFilename(name)), "utf8"))).toMatchObject({ model, model_reasoning_effort: effort });
     }
-    expect((await readdir(join(root, "agents"))).sort()).toEqual(Object.keys(expected).map((name) => `${name}.toml`).sort());
+    expect((await readdir(join(root, "agents"))).sort()).toEqual(Object.keys(expected).map((name) => agentFilename(name)).sort());
     expect((await readdir(root)).sort()).toEqual(["agents", "config.snippet.toml", "manifest.json"]);
     for (const selection of [[], ["--preset", "latest"], ["--preset", "recommended"]]) {
       const checked: string[] = [];
@@ -483,12 +455,12 @@ describe("CLI", () => {
     ]);
   });
 
-  it("validates all supported model generations as six-role snapshots", async () => {
+  it("validates all supported model generations with their respective role counts", async () => {
     for (const id of ["openai-5.5", "openai-5.6", "openai-6"]) {
       const output: string[] = [];
       const code = await runCli(["validate", "--preset", id, "--path", join(process.cwd(), "presets", id, "agents")], { log: (line) => output.push(line), confirm: async () => false });
       expect(code).toBe(0);
-      expect(output).toContain(`valid: ${join(process.cwd(), "presets", id, "agents")} (6 roles)`);
+      expect(output).toContain(`valid: ${join(process.cwd(), "presets", id, "agents")} (${id === "openai-6" ? 8 : 6} roles)`);
     }
   });
 
@@ -514,7 +486,7 @@ describe("CLI", () => {
     expect(checked).toHaveLength(4);
   });
 
-  it("carries authorized child model override rules through all presets and managed Skills", async () => {
+  it("carries authorized child model override rules through all presets", async () => {
     const outputRoot = await mkdtemp(join(tmpdir(), "slim-model-overrides-"));
     await expect(runCli(["convert", "--all", "--output", outputRoot], { log: () => undefined, confirm: async () => false })).resolves.toBe(0);
 
@@ -527,15 +499,10 @@ describe("CLI", () => {
     ];
     for (const id of Object.keys(presets)) {
       for (const name of ["orchestrator", "council"]) {
-        const instructions = await readFile(join(outputRoot, id, "agents", `${name}.toml`), "utf8");
+        const instructions = await readFile(join(outputRoot, id, "agents", agentFilename(name)), "utf8");
         for (const rule of expected) expect(instructions).toMatch(rule);
         expect(instructions).not.toMatch(/providerID|modelID/);
       }
-    }
-    for (const name of ["slim-orchestration", "slim-council"]) {
-      const instructions = await readFile(join(packagedSkillsHome, name, "SKILL.md"), "utf8");
-      for (const rule of expected) expect(instructions).toMatch(rule);
-      expect(instructions).not.toMatch(/providerID|modelID/);
     }
   });
 
@@ -562,7 +529,7 @@ describe("CLI", () => {
   it.each(["observer", "librarian"])("convert --check rejects retired %s without deleting it", async (name) => {
     const outputRoot = await mkdtemp(join(tmpdir(), "slim-convert-extra-agent-"));
     await copyPresetSnapshot("openai-5.6", outputRoot);
-    const staleRole = join(outputRoot, "openai-5.6", "agents", `${name}.toml`);
+    const staleRole = join(outputRoot, "openai-5.6", "agents", agentFilename(name));
     const original = `name = "${name}"\n`;
     await writeFile(staleRole, original, "utf8");
 
@@ -634,6 +601,6 @@ describe("CLI", () => {
       "utf8",
     );
 
-    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", packagedSkillsHome], { log: () => undefined, confirm: async () => false })).rejects.toThrow(/oracle|invalid|drift|description/i);
+    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home], { log: () => undefined, confirm: async () => false })).rejects.toThrow(/oracle|invalid|drift|description/i);
   });
 });

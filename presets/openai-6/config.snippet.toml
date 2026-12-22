@@ -1,27 +1,3 @@
 [agents]
 max_threads = 6
 max_depth = 2
-
-[agents.orchestrator]
-description = "Use to execute a Root-approved plan across dependent phases or parallel workstreams. Delegate to Slim specialists, integrate their changes, and verify the result."
-config_file = "agents/orchestrator.toml"
-
-[agents.oracle]
-description = "Use for read-only architecture advice, difficult debugging, code review, or simplification. Revisit failed hypotheses and weigh code, logs, and available audio or video evidence before recommending a fix."
-config_file = "agents/oracle.toml"
-
-[agents.explorer]
-description = "Codebase navigation and external research. Use for finding files, tracing code, official documentation, examples, and library internals."
-config_file = "agents/explorer.toml"
-
-[agents.designer]
-description = "UI/UX design, review, and implementation. Use for styling, responsive design, component architecture, and visual polish."
-config_file = "agents/designer.toml"
-
-[agents.fixer]
-description = "Fast implementation specialist. Receives complete context and a bounded task specification, then executes code changes efficiently."
-config_file = "agents/fixer.toml"
-
-[agents.council]
-description = "Use for ambiguous or consequential decisions that need multiple experts. Convene a read-only panel, challenge assumptions against available evidence including audio or video, and recommend a course of action with tradeoffs."
-config_file = "agents/council.toml"

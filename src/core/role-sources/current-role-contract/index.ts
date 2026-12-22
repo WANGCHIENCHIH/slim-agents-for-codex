@@ -5,7 +5,7 @@ import type { RoleContract } from "../types.js";
 
 const verificationAssignment = `## Verification
 
-- Run only validation assigned by the Orchestrator; do not broaden it automatically.
+- Run the validation relevant to the caller's assignment. Report material gaps or failures to the caller before broadening the scope.
 - Report validation results and skips accurately, with exact commands/checks, actual exit codes (or not available), and unverified items.`;
 
 const childInteraction = `## User Requests and Missing Inputs

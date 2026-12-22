@@ -1,11 +1,11 @@
 # Slim Codex architecture
 
-The current source exposes three model-generation presets backed by one six-role Current Role Contract. Run goal work from a general Root Codex agent with `$slim-goal-loop`; it coordinates the retained Council and Orchestrator child agents.
+The current source exposes three model-generation presets backed by a core six-role Current Role Contract. Run goal work from a general Root Codex agent ; it coordinates the retained Council and Orchestrator child agents.
 
 ## Runtime graph
 
 ```text
-General Root Codex agent (uses $slim-goal-loop)
+General Root Codex agent
 ├── Council (advice when needed)
 │   └── task-specific installed expert agents
 └── Orchestrator (execution when needed)
@@ -25,9 +25,9 @@ Council's read-only prompt is a behavioral boundary, not automatic privilege dow
 
 Council prefers `$grilling`, `$grill-with-docs`, `$deep-research`, `$brainstorming`, and `$doc-coauthoring` when those skills are available in the active Codex session. These are portable soft dependencies because custom-agent `skills.config` entries require installation-specific `SKILL.md` paths. Council must report unavailable methods and use an equivalent evidence-based process instead of claiming they ran.
 
-Orchestrator is the execution team. It receives one root-approved bounded outcome and any Council handoff, builds an execution graph, and delegates only to the four versioned Slim specialists. It does not call Council, arbitrary custom agents, or another Orchestrator.
+Orchestrator is the execution team. It receives one root-approved bounded outcome and any Council handoff, builds an execution graph, and delegates to suitable installed implementation and review specialists. It does not call Council or another Orchestrator.
 
-`agents.max_depth = 2` permits both coordinators to create direct child experts while preventing those experts from delegating again. `agents.max_threads = 6` bounds concurrent open threads; coordinators schedule larger rosters in batches when necessary.
+Coordinators schedule work within the host's actual concurrency and nesting limits. Assigned experts follow their role and task boundaries.
 
 Every coordinator-to-specialist spawn uses `fork_turns="none"` with a self-contained assignment. Codex full-history forks inherit the current agent type, model, and reasoning effort, so they cannot also select a different registered role.
 
@@ -35,26 +35,27 @@ Specialists own focused checks for their changes. Orchestrator reconciles their 
 
 Large tasks first deliver a usable end-to-end flow, then improve structure and detail only as acceptance requires. Review and verification follow risk; security and data correctness apply from the first pass. Stop when acceptance and required checks are met. Passes add no mandatory full-suite run, commit, new ledger router, Skill, or Council runtime.
 
+## Evidence for decisions
+
+Oracle and Explorer explain how a field method applies to project evidence when advice is needed. Council compares alternatives and identifies what could change its recommendation. Simple lookups stay brief.
+
+Writers report the change, rationale, impact and verification separately from the deliverable. Even for resolved surprises, preserve the trigger, expected and actual behavior, response, retest and sanitized evidence. Orchestrator escalates material risks or unresolved decisions to Root. Root decides whether Council advice is useful and authorizes any follow-up.
+
 ## Current Role Contract and presets
 
-`src/core/role-sources/current-role-contract/` owns the complete current six-role behavior: role order, names, descriptions, instructions, sandbox choices, MCP guidance, and optional Skill routing. Historical contracts remain in historical packages and Git tags rather than an inheritance chain in the current source.
+`src/core/role-sources/current-role-contract/` owns the core and worker behavior: role order, names, descriptions, instructions, sandbox choices, MCP guidance, and role-specific guidance. Historical contracts remain in historical packages and Git tags rather than an inheritance chain in the current source.
 
-`src/core/presets.ts` owns the supported model-generation mappings and aliases. `openai-5.5`, `openai-5.6`, and `openai-6` share the Current Role Contract; only their model and effort mappings differ. `latest` and `recommended` select `openai-6`. The exact generated identity is `(Package Version, Preset ID)`, recorded in each manifest. Current upstream audit provenance is v3.0.7, commit `89b5a7438f290680cf9e4f9d037b93c6ff2d6c30`; it identifies reviewed portable contracts and never selects behavior or supplies an upstream runtime.
+`src/core/presets.ts` owns the supported model-generation mappings and aliases. `openai-5.5`, `openai-5.6`, and `openai-6` share the Current Role Contract; `openai-6` adds two workers to the six shared roles. `latest` and `recommended` select `openai-6`. The exact generated identity is `(Package Version, Preset ID)`, recorded in each manifest. Current upstream audit provenance is v3.0.7, commit `89b5a7438f290680cf9e4f9d037b93c6ff2d6c30`; it identifies reviewed portable contracts and never selects behavior or supplies an upstream runtime.
 
 Codex parses every standalone agent TOML as a complete config layer before merging it into a spawned session. Portable generated roles with a reviewed MCP denylist therefore keep it as behavioral `developer_instructions` and emit no role-local MCP tables. Hard per-role MCP enforcement requires installation-specific complete transports or a future Codex-native denylist mechanism.
 
 Observer and Librarian remain only as retired managed-role names for archive, cleanup, validation, and rollback. Neither has a current role contract or generated TOML. Explorer combines local navigation and external research, remains read-only, and can use research MCP tools without a denylist. Historical Librarian content remains in backups and archives; no alias or automatic custom-instruction/model migration is provided. Visual inspection belongs to Oracle, Explorer, or Designer according to the task.
 
-Generated and installed agent TOMLs remain flat under `agents/`. Additional Council-selectable custom experts are installed independently under project `.codex/agents/` or global `CODEX_HOME/agents/` and registered in the matching `config.toml`.
+Generated and installed agent TOMLs remain flat under `agents/`. Additional Council-selectable custom experts are installed independently under project `.codex/agents/` or global `CODEX_HOME/agents/` and discovered from standalone TOML files.
 
-## Skill boundary
+## Coordination
 
-- `.agents/skills/slim-goal-loop/SKILL.md` gives general Root a goal-and-acceptance loop over the retained Council and Orchestrator child agents. It reuses task records and agents, resumes authorized work after partial success, and records a handoff for concrete blockers. It adds no runtime or automatic wake-up.
-
-- `.agents/skills/slim-orchestration/SKILL.md` defines how Orchestrator plans persistent deep work and schedules only the four built-in Slim specialists through implementation and verification.
-- `.agents/skills/slim-council/SKILL.md` defines how Council selects installed expert agents by description, obtains independent advisory perspectives, handles partial failures, and returns a feasibility-and-risk recommendation for Root approval.
-
-Root owns the routing decision and any Council-to-Orchestrator handoff. Each generated coordinator prompt remains self-contained and treats its corresponding skill as optional, so explicitly spawned coordinators still have a safe contract when the skill is unavailable.
+Root chooses whether to delegate and verifies the result. Orchestrator coordinates suitable installed implementation specialists and independent review within the assigned scope. Council selects read-only advisors and returns recommendations to Root. The former Slim coordination Skills are no longer packaged or installed.
 
 ## Behavior verification
 

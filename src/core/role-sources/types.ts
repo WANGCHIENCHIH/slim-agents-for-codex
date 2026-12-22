@@ -1,10 +1,10 @@
-export type Effort = "low" | "medium" | "high" | "xhigh";
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type Sandbox = "read-only" | "workspace-write";
 
 export interface Role {
   name: string;
   description: string;
-  sandbox: Sandbox;
+  sandbox?: Sandbox;
   instructions: string;
   disabledMcps?: readonly string[];
 }

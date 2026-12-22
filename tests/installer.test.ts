@@ -2,7 +2,8 @@ import { access, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpat
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { installPreset, packagedSkillsHome, previewInstall } from "../src/core/installer.js";
+import { parse } from "smol-toml";
+import { installPreset, previewInstall } from "../src/core/installer.js";
 import { runCli } from "../src/cli.js";
 
 const fsFault = vi.hoisted(() => ({
@@ -36,8 +37,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       const result = await (actual.readFile as (...inner: any[]) => Promise<any>)(fsFault.configLinks[path] ?? args[0], ...args.slice(1));
       if (path !== fsFault.validationConfigPath) return result;
       const text = typeof result === "string" ? result : result.toString("utf8");
-      if (!text.includes("[agents.orchestrator]")) return result;
-      const drifted = text.replace('config_file = "agents/orchestrator.toml"', 'config_file = "agents/unrelated.toml"');
+      if (text.includes("[agents.oracle]")) return result;
+      const drifted = text + '\n[agents.orchestrator]\nconfig_file = "agents/unrelated.toml"\n';
       return typeof result === "string" ? drifted : Buffer.from(drifted);
     },
     writeFile: async (...args: any[]) => {
@@ -116,7 +117,7 @@ describe("safe installation", () => {
         expect(await readFile(preview.backupPath!)).toEqual(original);
         expect(await readFile(join(home, "agents", "orchestrator.toml"), "utf8")).toContain('name = "orchestrator"');
         await expect(access(join(dirname(target), "agents"))).rejects.toThrow();
-        expect(await runCli(["validate", "--codex-home", home, "--skills-home", preview.skillsHome], { log: () => undefined, confirm: async () => false })).toBe(0);
+        expect(await runCli(["validate", "--codex-home", home], { log: () => undefined, confirm: async () => false })).toBe(0);
       });
     }
 
@@ -141,7 +142,7 @@ describe("safe installation", () => {
       expect(await readFile(target)).toEqual(original);
       expect(await readFile(preview.backupPath!)).toEqual(original);
       await expect(access(join(home, "agents", "orchestrator.toml"))).rejects.toThrow();
-      await expect(access(join(preview.skillsHome, "slim-council"))).rejects.toThrow();
+      await expect(access(join(home, "skills", "slim-council"))).rejects.toThrow();
       await expect(access(preview.temporaryPath)).rejects.toThrow();
     });
 
@@ -190,13 +191,74 @@ describe("safe installation", () => {
     });
   });
 
-  it.runIf(process.platform === "win32")("treats case-only variants of the packaged Skill path as the same location", async () => {
-    const home = await mkdtemp(join(tmpdir(), "slim-same-skills-"));
 
-    const preview = await previewInstall({ codexHome: home, skillsHome: packagedSkillsHome.toUpperCase(), preset: "openai-5.6" });
 
-    expect(preview.installSkills).toBe(false);
-    expect(preview.existingManagedSkills).toEqual([]);
+  it("installs eight discoverable roles with scoped or inherited permissions and preserves shared settings", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-discovery-"));
+    const original = '\uFEFFmodel = "custom"\r\n[agents] # shared controls\r\nmax_threads = 4\r\nmax_depth = 3\r\nenabled = true\r\n';
+    await writeFile(join(home, "config.toml"), original);
+    const preview = await previewInstall({ codexHome: home, preset: "openai-6" });
+    await installPreset(preview);
+    expect(await readFile(join(home, "config.toml"), "utf8")).toBe(original);
+    const files = (await readdir(join(home, "agents"))).sort();
+    expect(files).toEqual(["council.toml", "designer.toml", "explorer.toml", "fixer.toml", "luna-worker.toml", "oracle.toml", "orchestrator.toml", "terra-worker.toml"]);
+    const names = new Set();
+    for (const file of files) {
+      const role = parse(await readFile(join(home, "agents", file), "utf8"));
+      names.add(role.name);
+      expect(role.description).toEqual(expect.any(String));
+      expect(role.developer_instructions).toEqual(expect.any(String));
+      if (["oracle", "explorer", "council"].includes(String(role.name))) expect(role.sandbox_mode).toBe("read-only");
+      else if (["orchestrator", "designer", "fixer"].includes(String(role.name))) expect(role.sandbox_mode).toBe("workspace-write");
+      else expect(role).not.toHaveProperty("sandbox_mode");
+    }
+    expect(names.size).toBe(8);
+  });
+
+  it("adds shared defaults to an existing config without an agents table", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-no-agents-table-"));
+    const original = 'model = "custom"\n[custom]\nenabled = true\n';
+    await writeFile(join(home, "config.toml"), original);
+    await installPreset(await previewInstall({ codexHome: home, preset: "openai-6" }));
+    expect(parse(await readFile(join(home, "config.toml"), "utf8"))).toEqual({ model: "custom", custom: { enabled: true }, agents: { max_threads: 6, max_depth: 2 } });
+  });
+
+  it("migrates quoted legacy tables and underscore worker paths with archives", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-discovery-migrate-"));
+    await mkdir(join(home, "agents"));
+    const legacy = 'name = "luna_worker"\ndeveloper_instructions = "Preserve in archive"\n';
+    await writeFile(join(home, "agents", "luna_worker.toml"), legacy);
+    await writeFile(join(home, "config.toml"), '[agents]\nmax_threads = 4\nmax_depth = 1\n\n[agents."luna_worker"] # legacy\nconfig_file = "agents/luna_worker.toml"\ndescription = "worker"\n# custom notes\n[[projects_list]]\nid = 7\n[agents.custom]\nconfig_file = "agents/custom.toml"\n');
+    const preview = await previewInstall({ codexHome: home, preset: "openai-6", mode: "switch" });
+    await installPreset(preview);
+    expect(await readFile(join(home, "config.toml"), "utf8")).toContain("# custom notes\n[[projects_list]]\nid = 7");
+    expect(await readFile(join(preview.archivePath, "luna_worker.toml"), "utf8")).toBe(legacy);
+    await expect(access(join(home, "agents", "luna_worker.toml"))).rejects.toThrow();
+    const config = parse(await readFile(join(home, "config.toml"), "utf8"));
+    expect(config.agents).toEqual({ max_threads: 4, max_depth: 1, custom: { config_file: "agents/custom.toml" } });
+  });
+
+  it.each(['config_file = "custom/oracle.toml"', 'config_file = "agents/oracle.toml"\nmodel = "custom"'])("preserves customized legacy registration before migration %s", async (fields) => {
+    const home = await mkdtemp(join(tmpdir(), "slim-custom-registration-"));
+    const original = `[agents]\nmax_threads = 4\n[agents.oracle]\n${fields}\n`;
+    await writeFile(join(home, "config.toml"), original);
+    await expect(previewInstall({ codexHome: home, preset: "openai-6", mode: "switch" })).rejects.toThrow(/Custom managed role registration/);
+    expect(await readdir(home)).toEqual(["config.toml"]);
+    expect(await readFile(join(home, "config.toml"), "utf8")).toBe(original);
+  });
+
+  it("rejects an install filename collision and duplicate discovered names without modifying custom files", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-custom-collision-"));
+    await mkdir(join(home, "agents"));
+    const custom = 'name = "my-oracle"\ndeveloper_instructions = "Custom instructions"\n';
+    await writeFile(join(home, "agents", "oracle.toml"), custom);
+    await expect(previewInstall({ codexHome: home, preset: "openai-6" })).rejects.toThrow(/Existing role conflict/);
+    expect(await readFile(join(home, "agents", "oracle.toml"), "utf8")).toBe(custom);
+    await rm(join(home, "agents", "oracle.toml"));
+    await installPreset(await previewInstall({ codexHome: home, preset: "openai-6" }));
+    await writeFile(join(home, "agents", "other.toml"), 'name = "oracle"\n');
+    await expect(runCli(["validate", "--codex-home", home, "--skills-home", join(home, "skills")], { log: () => undefined, confirm: async () => false })).rejects.toThrow(/Duplicate discovered managed agent name/);
+    expect(await readFile(join(home, "agents", "other.toml"), "utf8")).toBe('name = "oracle"\n');
   });
 
   it("rejects retired installation IDs before creating any files", async () => {
@@ -223,7 +285,7 @@ describe("safe installation", () => {
     const result = await installPreset(preview);
 
     expect(result.backupPath).toBeUndefined();
-    expect(await readFile(configPath, "utf8")).toContain("[agents.orchestrator]");
+    expect(await readFile(configPath, "utf8")).not.toContain("[agents.orchestrator]");
     expect(await readFile(configPath, "utf8")).toContain("max_depth = 2");
     expect(await readFile(join(home, "agents", "council.toml"), "utf8")).toContain('name = "council"');
   });
@@ -283,7 +345,7 @@ describe("safe installation", () => {
       confirm: async () => false,
     });
     const installedConfig = await readFile(configPath, "utf8");
-    await writeFile(configPath, `\uFEFF${installedConfig.replace("max_threads = 6\n", "").replace("max_depth = 2\n", "").replaceAll("\n", "\r\n")}`, "utf8");
+    await writeFile(configPath, `\uFEFF${installedConfig.replace("max_threads = 6\n", "").replace("max_depth = 1\n", "").replaceAll("\n", "\r\n")}`, "utf8");
 
     const output: string[] = [];
     const code = await runCli(["switch-preset", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
@@ -314,7 +376,7 @@ describe("safe installation", () => {
     const updated = preview.updated.toString("utf8");
 
     expect(updated.match(/^max_threads = 6$/gm)).toHaveLength(1);
-    expect(updated.match(/^max_depth = 2$/gm)).toHaveLength(1);
+    expect(updated.match(new RegExp(`^max_depth = ${existingSetting.includes("max_depth") ? 1 : 2}$`, "gm"))).toHaveLength(1);
     expect(updated).toContain("enabled = true");
     expect(await readFile(configPath)).toEqual(original);
     await expect(access(join(home, "agents"))).rejects.toThrow();
@@ -344,13 +406,13 @@ describe("safe installation", () => {
     const installed = await readFile(configPath, "utf8");
     const agentsSection = installed.split("[agents]\n")[1].split(/^\[/m)[0];
     expect(installed).toMatch(/\[unrelated\.before\]\r?\nmax_depth = 1/);
-    expect(agentsSection.match(/^max_depth = 2$/gm)).toHaveLength(1);
+    expect(agentsSection.match(new RegExp(`^max_depth = ${setting.includes("max_depth") ? 1 : 2}$`, "gm"))).toHaveLength(1);
     expect(installed).toMatch(/\[unrelated\.after\]\r?\nmax_depth = 1/);
   });
 
   it.each([
-    { setting: "max_threads = 5", otherSetting: "max_depth = 1", message: /Expected max_threads = 6/ },
-    { setting: "max_depth = 3", otherSetting: "max_threads = 6", message: /Expected max_depth = 1 or 2/ },
+    { setting: "max_threads = 0", otherSetting: "max_depth = 1", message: /Expected positive integer max_threads/ },
+    { setting: "max_depth = -1", otherSetting: "max_threads = 6", message: /Expected positive integer max_depth/ },
   ])("rejects an explicit invalid $setting before installation", async ({ setting, otherSetting, message }) => {
     const home = await mkdtemp(join(tmpdir(), "slim-codex-invalid-controls-"));
     const skillsHome = join(home, "skills");
@@ -473,7 +535,7 @@ describe("safe installation", () => {
     await mkdir(dirname(unrelatedSkill), { recursive: true });
     await writeFile(unrelatedSkill, "unrelated\n", "utf8");
 
-    fsFault.failWritePaths = [observer, join(skillsHome, "slim-council", "SKILL.md")];
+    fsFault.failWritePaths = [observer];
     fsFault.validationConfigPath = configPath;
     fsFault.writeAttempts.length = 0;
     fsFault.rmAttempts.length = 0;
@@ -491,8 +553,6 @@ describe("safe installation", () => {
       expect(output).toContain("reason: installed preset validation failed");
       expect(output).toContain("rollback failure: managed agents could not be restored");
       expect(output).toContain("rollback failure: managed agents could not be verified");
-      expect(output).toContain("rollback failure: managed Skills could not be restored");
-      expect(output).toContain("rollback failure: managed Skills could not be verified");
       expect(output.find((line) => line.startsWith("unresolved: "))).toContain("agents");
       expect(output.some((line) => line.startsWith("installed "))).toBe(false);
       expect(output.join("\n")).not.toContain(unrelatedAgent);
@@ -503,8 +563,6 @@ describe("safe installation", () => {
       expect(fsFault.writeAttempts).toContain(configPath);
       expect(fsFault.writeAttempts).toContain(observer);
       expect(fsFault.writeAttempts).toContain(oracle);
-      expect(fsFault.writeAttempts).toContain(join(skillsHome, "slim-council", "SKILL.md"));
-      expect(fsFault.writeAttempts).toContain(join(skillsHome, "slim-orchestration", "SKILL.md"));
       expect(fsFault.rmAttempts).toContain(temporaryPath);
       expect(await readFile(unrelatedAgent, "utf8")).toBe('name = "unrelated"\n');
       expect(await readFile(unrelatedSkill, "utf8")).toBe("unrelated\n");
@@ -587,60 +645,25 @@ describe("safe installation", () => {
     await expect(access(`${configPath}.tmp-${process.pid}`)).rejects.toThrow();
   });
 
-  it("rejects managed Skill drift after preview without changing installation paths", async () => {
-    const home = await mkdtemp(join(tmpdir(), "slim-preview-skill-drift-"));
-    const configPath = join(home, "config.toml");
-    const skillsHome = join(home, "skills");
-    const config = '[agents]\nmax_threads = 6\nmax_depth = 1\n\n[agents.observer]\ndescription = "Retired managed observer"\nconfig_file = "agents/observer.toml"\n';
-    await writeFile(configPath, config, "utf8");
-    await mkdir(join(home, "agents"));
-    await writeFile(join(home, "agents", "observer.toml"), 'name = "observer"\n', "utf8");
-    await mkdir(join(skillsHome, "slim-council"), { recursive: true });
-    await writeFile(join(skillsHome, "slim-council", "SKILL.md"), "before preview\n", "utf8");
 
-    const preview = await previewInstall({ codexHome: home, skillsHome, preset: "openai-5.6", mode: "switch" });
-    const drifted = "changed after preview\n";
-    await writeFile(join(skillsHome, "slim-council", "SKILL.md"), drifted, "utf8");
 
-    await expect(installPreset(preview)).rejects.toThrow(/preview.*drift|skill.*changed/i);
-
-    expect(await readFile(configPath, "utf8")).toBe(config);
-    expect(await readFile(join(home, "agents", "observer.toml"), "utf8")).toBe('name = "observer"\n');
-    expect(await readFile(join(skillsHome, "slim-council", "SKILL.md"), "utf8")).toBe(drifted);
-    await expect(access(preview.backupPath!)).rejects.toThrow();
-    await expect(access(preview.archivePath)).rejects.toThrow();
-    await expect(access(`${configPath}.tmp-${process.pid}`)).rejects.toThrow();
-  });
-
-  it("installs and validates GPT-6 by default through the CLI", async () => {
-    const home = await mkdtemp(join(tmpdir(), "slim-codex-fresh-cli-"));
-    const skillsHome = join(home, "user-skills");
+  it("installs and validates GPT-6 without a Skill destination", async () => {
+    const home = await mkdtemp(join(tmpdir(), "slim-agent-only-"));
+    const skillsHome = join(home, "legacy-skills");
+    const legacy = join(skillsHome, "slim-council", "SKILL.md");
+    await mkdir(dirname(legacy), { recursive: true });
+    await writeFile(legacy, "custom legacy content\n");
     const output: string[] = [];
-
-    const code = await runCli(["install", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
-      log: (line) => output.push(line),
-      confirm: async () => false,
-    });
-
-    expect(code).toBe(0);
-    expect(output).toContain("backup: none (new config)");
-    expect(output).toContain("preset: latest -> openai-6");
-    expect(output).toContain(`skills: ${skillsHome}`);
-    expect(output).toContain(`valid installation: ${home} (6 roles)`);
-    expect(output).toContain(`valid skills: ${skillsHome} (3 skills)`);
-    expect(output).toContain(`installed openai-6 at ${join(home, "agents")}`);
-    expect(await runCli(["validate", "--codex-home", home, "--skills-home", skillsHome], { log: () => undefined, confirm: async () => false })).toBe(0);
-    expect(await readFile(join(skillsHome, "slim-council", "SKILL.md"), "utf8")).toBe(
-      await readFile(join(process.cwd(), ".agents", "skills", "slim-council", "SKILL.md"), "utf8"),
-    );
-    expect(await readFile(join(skillsHome, "slim-orchestration", "agents", "openai.yaml"), "utf8")).toBe(
-      await readFile(join(process.cwd(), ".agents", "skills", "slim-orchestration", "agents", "openai.yaml"), "utf8"),
-    );
-    for (const file of ["SKILL.md", join("agents", "openai.yaml")]) {
-      expect(await readFile(join(skillsHome, "slim-goal-loop", file), "utf8")).toBe(
-        await readFile(join(process.cwd(), ".agents", "skills", "slim-goal-loop", file), "utf8"),
-      );
-    }
+    expect(await runCli(["install", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
+      log: (line) => output.push(line), confirm: async () => false,
+    })).toBe(0);
+    expect(output).toContain(`valid installation: ${home} (8 roles)`);
+    expect(output.some((line) => line.startsWith("skills:") || line.startsWith("valid skills:"))).toBe(false);
+    expect(await readFile(legacy, "utf8")).toBe("custom legacy content\n");
+    expect(await runCli(["validate", "--codex-home", home], { log: () => undefined, confirm: async () => false })).toBe(0);
+    await runCli(["switch-preset", "--codex-home", home, "--skills-home", skillsHome, "--yes"], { log: () => undefined, confirm: async () => false });
+    expect(await readFile(legacy, "utf8")).toBe("custom legacy content\n");
+    expect(await readdir(skillsHome)).toEqual(["slim-council"]);
   });
 
   it("installs and post-validates a BOM config without changing its line endings", async () => {
@@ -668,10 +691,10 @@ describe("safe installation", () => {
     await installPreset(preview);
     const installed = await readFile(join(home, "config.toml"), "utf8");
     expect(installed).toContain('model = "existing"');
-    expect(installed).toContain("max_depth = 2");
+    expect(installed).toContain("max_depth = 1");
     expect(installed.match(/^\[agents\]$/gm)).toHaveLength(1);
-    expect(installed).toContain("[agents.explorer]");
-    expect(installed).toContain('config_file = "agents/explorer.toml"');
+    expect(installed).not.toContain("[agents.explorer]");
+    expect(installed).not.toContain('config_file = "agents/explorer.toml"');
     expect(await readFile(join(home, "agents", "explorer.toml"), "utf8")).toContain('name = "explorer"');
     expect(installed).toContain("\r\n");
   });
@@ -698,11 +721,6 @@ describe("safe installation", () => {
     await installPreset(preview);
     const output: string[] = [];
 
-    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home], {
-      log: () => undefined,
-      confirm: async () => false,
-    })).rejects.toThrow(/--skills-home/);
-
     const code = await runCli(["validate", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome], {
       log: (line) => output.push(line),
       confirm: async () => false,
@@ -710,7 +728,6 @@ describe("safe installation", () => {
 
     expect(code).toBe(0);
     expect(output).toContain(`valid installation: ${home} (6 roles)`);
-    expect(output).toContain(`valid skills: ${skillsHome} (3 skills)`);
     expect(await readFile(join(home, "config.toml"), "utf8")).not.toContain("[agents.observer]");
   });
 
@@ -738,25 +755,10 @@ describe("safe installation", () => {
     }
 
     expect(output).toContain(`config: ${join(resolvedCodexHome, "config.toml")}`);
-    expect(output).toContain(`skills: ${resolvedSkillsHome}`);
     await expect(access(join(project, ".agents", "skills"))).rejects.toThrow();
   });
 
-  it("rejects an installed managed Skill whose packaged content has drifted", async () => {
-    const home = await mkdtemp(join(tmpdir(), "slim-skill-validation-"));
-    const skillsHome = join(home, "skills");
 
-    await runCli(["install", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
-      log: () => undefined,
-      confirm: async () => false,
-    });
-    await writeFile(join(skillsHome, "slim-council", "SKILL.md"), "drifted\n", "utf8");
-
-    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome], {
-      log: () => undefined,
-      confirm: async () => false,
-    })).rejects.toThrow(/slim-council|skill.*drift/i);
-  });
 
   it.each([false, true])("archives retired roles and preserves original content when switch validation fails: %s", async (failValidation) => {
     const home = await mkdtemp(join(tmpdir(), "slim-switch-"));
@@ -804,7 +806,7 @@ describe("safe installation", () => {
 
     const config = await readFile(join(home, "config.toml"), "utf8");
     for (const name of retired) expect(config.includes(`[agents.${name}]`)).toBe(failValidation);
-    expect(config.match(/^\[agents\.orchestrator\]$/gm)).toHaveLength(1);
+    expect(config.match(/^\[agents\.orchestrator\]$/gm) ?? []).toHaveLength(0);
     expect(config).toContain("[agents.backend-advisor]");
     expect(await readFile(join(home, "agents", "backend-advisor.toml"), "utf8")).toContain('name = "backend-advisor"');
     expect(await readFile(join(home, "agents", "orchestrator.toml"), "utf8")).toContain('name = "orchestrator"');
@@ -863,7 +865,7 @@ describe("safe installation", () => {
     expect(code).toBe(0);
     expect(output).toContain("preset: latest -> openai-6");
     expect(output).toContain(`installed openai-6 at ${join(home, "agents")}`);
-    expect(output).toContain(`valid installation: ${home} (6 roles)`);
+    expect(output).toContain(`valid installation: ${home} (8 roles)`);
     const archive = output.find((line) => line.startsWith("archive: "))!.slice(9);
     expect(await readFile(join(archive, "explorer.toml"))).toEqual(await readFile(join(legacy, "agents/explorer.toml")));
     expect(await readFile(join(home, "agents/explorer.toml"), "utf8")).toBe(
@@ -873,35 +875,5 @@ describe("safe installation", () => {
     await expect(access(join(home, "agents/librarian.toml"))).rejects.toThrow();
   });
 
-  it("upgrades two managed Skills to three and preserves archived and unrelated content", async () => {
-    const home = await mkdtemp(join(tmpdir(), "slim-switch-skills-"));
-    const skillsHome = join(home, "skills");
-    await writeFile(join(home, "config.toml"), "[agents]\nmax_threads = 6\nmax_depth = 1\n", "utf8");
-    await runCli(["install", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome, "--yes"], {
-      log: () => undefined,
-      confirm: async () => false,
-    });
-    await rm(join(skillsHome, "slim-goal-loop"), { recursive: true });
-    await writeFile(join(skillsHome, "slim-council", "local-note.txt"), "preserve in archive\n", "utf8");
-    await mkdir(join(skillsHome, "unrelated-skill"));
-    await writeFile(join(skillsHome, "unrelated-skill", "SKILL.md"), "unrelated\n", "utf8");
 
-    const preview = await previewInstall({ codexHome: home, skillsHome, preset: "openai-5.6", mode: "switch" });
-    expect(preview.existingManagedSkills).toEqual(["slim-council", "slim-orchestration"]);
-    await installPreset(preview);
-    await expect(runCli(["validate", "--preset", "openai-5.6", "--codex-home", home, "--skills-home", skillsHome], {
-      log: () => undefined,
-      confirm: async () => false,
-    })).resolves.toBe(0);
-    expect(await readFile(join(skillsHome, "slim-goal-loop", "SKILL.md"), "utf8")).toBe(
-      await readFile(join(process.cwd(), ".agents", "skills", "slim-goal-loop", "SKILL.md"), "utf8"),
-    );
-
-    expect(await readFile(join(preview.archivePath, "skills", "slim-council", "local-note.txt"), "utf8")).toBe("preserve in archive\n");
-    await expect(access(join(skillsHome, "slim-council", "local-note.txt"))).rejects.toThrow();
-    expect(await readFile(join(skillsHome, "unrelated-skill", "SKILL.md"), "utf8")).toBe("unrelated\n");
-    expect(await readFile(join(skillsHome, "slim-council", "SKILL.md"), "utf8")).toBe(
-      await readFile(join(process.cwd(), ".agents", "skills", "slim-council", "SKILL.md"), "utf8"),
-    );
-  });
 });

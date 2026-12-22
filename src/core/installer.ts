@@ -1,18 +1,25 @@
-import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
-import { generatePreset, managedRoleNames } from "./presets.js";
+import { agentFilename, generatePreset, managedRoleNames } from "./presets.js";
 
-export const managedSkillNames = ["slim-council", "slim-goal-loop", "slim-orchestration"] as const;
-export const packagedSkillsHome = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", ".agents", "skills");
-
-export interface InstallRequest { codexHome: string; preset: string; mode?: "install" | "switch"; skillsHome?: string }
-export interface InstalledPresetValidationRequest { codexHome: string; skillsHome: string; preset: string }
+export interface InstallRequest {
+  codexHome: string;
+  preset: string;
+  mode?: "install" | "switch";
+  /** @deprecated Ignored. Skills are no longer managed. */
+  skillsHome?: string;
+}
+export interface InstalledPresetValidationRequest {
+  codexHome: string;
+  preset: string;
+  /** @deprecated Ignored. Skills are no longer managed. */
+  skillsHome?: string;
+}
 export type RollbackStatus = "complete" | "incomplete";
 export type RollbackFailurePhase = "restore" | "verify" | "cleanup";
-export type RollbackFailureCategory = "config" | "agents" | "skills" | "temporary" | "recovery";
+export type RollbackFailureCategory = "config" | "agents" | "temporary" | "recovery";
 export interface InstallRollbackFailure {
   category: RollbackFailureCategory;
   phase: RollbackFailurePhase;
@@ -39,7 +46,7 @@ export class InstallRollbackError extends Error {
 function controlledInstallFailureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message.startsWith("Preview drift:")) return "managed state changed after preview";
-  if (/managed roles|managed agent file|Role semantic|config_file|Skill/i.test(message)) return "installed preset validation failed";
+  if (/managed role|managed agent|Role semantic|config_file/i.test(message)) return "installed preset validation failed";
   return "filesystem apply failed";
 }
 
@@ -47,7 +54,6 @@ function controlledRollbackFailureReason(category: RollbackFailureCategory, phas
   const subject = {
     config: "config",
     agents: "managed agents",
-    skills: "managed Skills",
     temporary: "temporary state",
     recovery: "recovery artifacts",
   }[category];
@@ -72,65 +78,74 @@ export interface InstallPreview {
   managedFileContents: Record<string, Buffer>;
   existingManagedFiles: string[];
   inactiveManagedFiles: string[];
-  skillsHome: string;
-  managedSkillFiles: Record<string, Record<string, Buffer>>;
-  existingManagedSkills: string[];
-  installSkills: boolean;
   resolvedPreset: string;
 }
 
-function configuredManagedRoles(text: string): string[] {
-  return managedRoleNames.filter((name) => new RegExp(`^\\[agents\\.${name}\\]$`, "m").test(text));
-}
-
-function stripManagedRoleSections(text: string, newline: string): string {
-  const managed = new Set(managedRoleNames);
-  const output: string[] = [];
-  let skipping = false;
-  for (const line of text.split(newline)) {
-    const header = line.match(/^\s*\[([^\]]+)\]\s*$/);
-    if (header) {
-      const role = header[1].match(/^agents\.([^.]+)$/);
-      skipping = Boolean(role && managed.has(role[1]));
-    }
-    if (!skipping) output.push(line);
+function validateControls(agents: Record<string, unknown> | undefined) {
+  for (const key of ["max_threads", "max_depth"]) {
+    const value = agents?.[key];
+    if (value !== undefined && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)) throw new Error(`Expected positive integer ${key}`);
   }
-  return output.join(newline);
 }
 
-function updateConfig(text: string, newline: string, generated: ReturnType<typeof generatePreset>, mode: "install" | "switch"): string {
-  const configured = configuredManagedRoles(text);
-  if (mode === "install" && configured.length > 0) throw new Error(`Existing role conflict: ${configured[0]}`);
-  const editable = mode === "switch" ? stripManagedRoleSections(text, newline) : text;
-  const headers = [...editable.matchAll(/^\[agents\][ \t]*(?:\r?\n|$)/gm)];
+function updateConfig(text: string, newline: string, mode: "install" | "switch"): string {
+  const config = parse(text) as Record<string, unknown>;
+  const agents = config.agents as Record<string, unknown> | undefined;
+  const configured = managedRoleNames.filter((name) => agents?.[name] !== undefined);
+  if (mode === "install" && configured.length) throw new Error(`Existing role conflict: ${configured[0]}. Use switch-preset to migrate legacy registration.`);
+  for (const name of configured) {
+    const role = agents![name] as Record<string, unknown>;
+    if (!role || typeof role !== "object" || Object.keys(role).some((key) => !["description", "config_file"].includes(key)) ||
+        typeof role.config_file !== "string" || ![`agents/${name}.toml`, `agents/${agentFilename(name)}`].includes(role.config_file.replaceAll("\\", "/"))) {
+      throw new Error(`Custom managed role registration: ${name}. Review it before migration.`);
+    }
+  }
+  // Keep the surrounding text and shared controls byte-for-byte when they exist.
+  // Parse each header so quoted TOML role names receive the same migration checks.
+  let skipping = false;
+  const lines = text.split(newline).filter((line) => {
+    if (/^\s*\[\[/.test(line)) skipping = false;
+    if (configured.length && /^\s*\[[^\r\n\[\]]+\][ \t]*(?:#.*)?$/.test(line)) {
+      skipping = false;
+      if (/^\s*\[[^\[]/.test(line)) {
+        const header = parse(line + newline) as Record<string, unknown>;
+        const section = header.agents as Record<string, unknown> | undefined;
+        skipping = Boolean(section && configured.some((name) => section[name] !== undefined));
+      }
+    }
+    return !skipping || /^\s*#/.test(line);
+  });
+  let editable = lines.join(newline);
+  const headers = [...editable.matchAll(/^\s*\[agents\][ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)/gm)];
+  if (headers.length === 0 && agents === undefined) {
+    editable = editable.replace(/[\r\n]+$/, "") + (editable.length ? newline + newline : "") + "[agents]" + newline;
+    headers.push(...editable.matchAll(/^\[agents\](?:\r?\n|$)/gm));
+  }
   if (headers.length !== 1 || headers[0].index === undefined) throw new Error("Expected one [agents] table");
-  const sectionStart = headers[0].index + headers[0][0].length;
-  const nextHeader = editable.slice(sectionStart).search(/^\[.+\]\s*$/m);
-  const sectionEnd = nextHeader < 0 ? editable.length : sectionStart + nextHeader;
-  const section = editable.slice(sectionStart, sectionEnd);
-  const maxThreads = section.match(/^[ \t]*max_threads\s*=.*$/gm) ?? [];
-  const maxDepth = section.match(/^[ \t]*max_depth\s*=.*$/gm) ?? [];
-  if (maxThreads.some((line) => !/^max_threads\s*=\s*6\s*$/.test(line))) throw new Error("Expected max_threads = 6");
-  if (maxDepth.some((line) => !/^max_depth\s*=\s*[12]\s*$/.test(line))) throw new Error("Expected max_depth = 1 or 2");
-  const snippet = generated.snippet.replaceAll("\n", newline);
-  const roleStart = snippet.indexOf(`[agents.`);
-  if (roleStart < 0) throw new Error("Generated config snippet has no agent roles");
-  const roles = snippet.slice(roleStart).replace(/[\r\n]+$/, "");
   const defaults = [
-    ...(maxThreads.length === 0 ? ["max_threads = 6"] : []),
-    ...(maxDepth.length === 0 ? ["max_depth = 2"] : []),
+    ...(agents?.max_threads === undefined ? ["max_threads = 6"] : []),
+    ...(agents?.max_depth === undefined ? ["max_depth = 2"] : []),
   ];
-  const beforeControls = headers[0][0].endsWith("\n") ? "" : newline;
-  const controlDefaults = defaults.length > 0 ? `${beforeControls}${defaults.join(newline)}${newline}` : "";
-  const updatedSection = section.replace(/^max_depth[ \t]*=[ \t]*[12][ \t]*(\r?)$/m, "max_depth = 2$1");
-  const updated = (editable.slice(0, sectionStart) + controlDefaults + updatedSection + editable.slice(sectionEnd)).replace(/[\r\n]+$/, "");
-  return updated + newline.repeat(2) + roles + newline;
+  validateControls(agents);
+  const verifyConfig = (updated: string) => {
+    const expected = parse(text) as Record<string, unknown>;
+    const expectedAgents = (expected.agents ??= parse("[agents]").agents) as Record<string, unknown>;
+    for (const name of configured) delete expectedAgents[name];
+    expectedAgents.max_threads ??= 6;
+    expectedAgents.max_depth ??= 2;
+    if (!isDeepStrictEqual(parse(updated), expected)) throw new Error("Unsupported config layout. Preserve custom content and review legacy registration manually.");
+    return updated;
+  };
+  if (!defaults.length) return verifyConfig(editable);
+  const start = headers[0].index + headers[0][0].length;
+  const prefix = headers[0][0].endsWith("\n") ? "" : newline;
+  return verifyConfig(editable.slice(0, start) + prefix + defaults.join(newline) + newline + editable.slice(start));
 }
 
 async function existingManagedAgentFiles(codexHome: string): Promise<string[]> {
   try {
     const files = await readdir(join(codexHome, "agents"));
-    const managedFiles = new Set(managedRoleNames.map((name) => `${name}.toml`));
+    const managedFiles = new Set(managedRoleNames.flatMap((name) => [agentFilename(name), `${name}.toml`]));
     return files.filter((name) => managedFiles.has(name)).sort();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
@@ -158,10 +173,6 @@ async function canonicalPath(path: string): Promise<string> {
   return process.platform === "win32" ? path.toLowerCase() : path;
 }
 
-async function sameLocation(left: string, right: string): Promise<boolean> {
-  return await canonicalPath(left) === await canonicalPath(right);
-}
-
 async function configLocation(path: string): Promise<{ target: string; identity: string }> {
   let info;
   try {
@@ -177,12 +188,6 @@ async function configLocation(path: string): Promise<{ target: string; identity:
   };
 }
 
-async function existingManagedSkillDirectories(skillsHome: string): Promise<string[]> {
-  const existing: string[] = [];
-  for (const name of managedSkillNames) if (await pathExists(join(skillsHome, name))) existing.push(name);
-  return existing;
-}
-
 async function filesBelow(root: string, directory = root): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -196,7 +201,7 @@ async function filesBelow(root: string, directory = root): Promise<string[]> {
 async function assertNoRetiredAgentFiles(codexHome: string, roleOrder: string[], nestedOnly: boolean): Promise<void> {
   const root = join(codexHome, "agents");
   if (!await pathExists(root)) return;
-  const retired = new Set(managedRoleNames.filter((name) => !roleOrder.includes(name)).map((name) => `${name}.toml`));
+  const retired = new Set(managedRoleNames.filter((name) => !roleOrder.includes(name)).flatMap((name) => [agentFilename(name), `${name}.toml`]));
   for (const file of await filesBelow(root)) {
     if (retired.has(basename(file)) && (!nestedOnly || dirname(file) !== ".")) {
       throw new Error(`Retired managed agent file: ${file}. Move it outside the active agents directory before retrying.`);
@@ -207,16 +212,6 @@ async function assertNoRetiredAgentFiles(codexHome: string, roleOrder: string[],
 async function managedAgentContents(codexHome: string, files: string[]): Promise<Record<string, Buffer>> {
   const contents: Record<string, Buffer> = {};
   for (const file of files) contents[file] = await readFile(join(codexHome, "agents", file));
-  return contents;
-}
-
-async function managedSkillContents(skillsHome: string, names: string[]): Promise<Record<string, Record<string, Buffer>>> {
-  const contents: Record<string, Record<string, Buffer>> = {};
-  for (const name of names) {
-    const files = await filesBelow(join(skillsHome, name));
-    contents[name] = {};
-    for (const file of files) contents[name][file] = await readFile(join(skillsHome, name, file));
-  }
   return contents;
 }
 
@@ -258,52 +253,9 @@ async function assertManagedAgentsUnchanged(preview: InstallPreview): Promise<vo
   }
 }
 
-async function assertManagedSkillsUnchanged(preview: InstallPreview): Promise<void> {
-  const currentManagedSkills = await existingManagedSkillDirectories(preview.skillsHome);
-  if (JSON.stringify(currentManagedSkills) !== JSON.stringify(preview.existingManagedSkills)) {
-    throw new Error("Preview drift: managed Skill paths changed after preview");
-  }
-  const currentManagedSkillFiles = await managedSkillContents(preview.skillsHome, currentManagedSkills);
-  for (const name of currentManagedSkills) {
-    const expectedFiles = Object.keys(preview.managedSkillFiles[name] ?? {}).sort();
-    const actualFiles = Object.keys(currentManagedSkillFiles[name]).sort();
-    if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
-      throw new Error(`Preview drift: managed Skill paths changed after preview: ${name}`);
-    }
-    for (const file of actualFiles) {
-      if (!currentManagedSkillFiles[name][file].equals(preview.managedSkillFiles[name][file])) {
-        throw new Error(`Preview drift: managed Skill changed after preview: ${name}/${file.replaceAll("\\", "/")}`);
-      }
-    }
-  }
-}
-
 async function assertPreviewUnchanged(preview: InstallPreview): Promise<void> {
   await assertConfigUnchanged(preview);
   await assertManagedAgentsUnchanged(preview);
-  if (preview.installSkills) await assertManagedSkillsUnchanged(preview);
-}
-
-export async function validateInstalledSkills(skillsHome: string): Promise<void> {
-  for (const name of managedSkillNames) {
-    const source = join(packagedSkillsHome, name);
-    const target = join(skillsHome, name);
-    let expectedFiles: string[];
-    let actualFiles: string[];
-    try {
-      expectedFiles = await filesBelow(source);
-      actualFiles = await filesBelow(target);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`Missing installed Skill: ${name}`);
-      throw error;
-    }
-    if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) throw new Error(`Skill file drift: ${name}`);
-    for (const file of expectedFiles) {
-      const expected = await readFile(join(source, file));
-      const actual = await readFile(join(target, file));
-      if (!actual.equals(expected)) throw new Error(`Skill content drift: ${name}/${file.replaceAll("\\", "/")}`);
-    }
-  }
 }
 
 const parseTomlFile = async (path: string) => parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
@@ -314,23 +266,28 @@ export async function assertRoleDocument(name: string, expectedToml: string, act
   if (!isDeepStrictEqual(actual, expected)) throw new Error(`Role semantic drift: ${name}`);
 }
 
-export async function validateInstalledPreset({ codexHome, skillsHome, preset }: InstalledPresetValidationRequest): Promise<void> {
+export async function validateInstalledPreset({ codexHome, preset }: InstalledPresetValidationRequest): Promise<void> {
   const generated = generatePreset(preset);
   const configPath = join(codexHome, "config.toml");
   const config = await parseTomlFile(configPath) as Record<string, unknown>;
   const agents = config.agents as Record<string, unknown> | undefined;
-  const configuredManagedRoles = managedRoleNames.filter((name) => agents?.[name] !== undefined).sort();
-  const expectedManagedRoles = [...generated.roleOrder].sort();
-  if (JSON.stringify(configuredManagedRoles) !== JSON.stringify(expectedManagedRoles)) throw new Error(`Installed managed roles do not match preset: ${generated.preset.id}`);
+  validateControls(agents);
+  const configuredManagedRoles = managedRoleNames.filter((name) => agents?.[name] !== undefined);
+  if (configuredManagedRoles.length) throw new Error(`Duplicate managed role registration: ${configuredManagedRoles[0]}. Use switch-preset to migrate to agent discovery.`);
   await assertNoRetiredAgentFiles(codexHome, generated.roleOrder, false);
   for (const name of generated.roleOrder) {
-    const role = agents?.[name] as Record<string, unknown> | undefined;
-    const configFile = role?.config_file;
-    if (typeof configFile !== "string") throw new Error(`Missing config_file for role: ${name}`);
-    if (configFile.replaceAll("\\", "/") !== `agents/${name}.toml`) throw new Error(`Invalid config_file for role: ${name}`);
-    await assertRoleDocument(name, generated.agents[name], resolve(dirname(configPath), configFile));
+    await assertRoleDocument(name, generated.agents[name], join(codexHome, "agents", agentFilename(name)));
   }
-  await validateInstalledSkills(skillsHome);
+  const expectedNames = new Set(generated.roleOrder);
+  const seen = new Set<string>();
+  for (const file of await filesBelow(join(codexHome, "agents"))) {
+    if (!file.endsWith(".toml")) continue;
+    const document = await parseTomlFile(join(codexHome, "agents", file));
+    const name = document.name;
+    if (typeof name !== "string" || !expectedNames.has(name)) continue;
+    if (seen.has(name)) throw new Error(`Duplicate discovered managed agent name: ${name}`);
+    seen.add(name);
+  }
 }
 
 export async function previewInstall(request: InstallRequest): Promise<InstallPreview> {
@@ -343,7 +300,7 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     configExisted = false;
-    original = Buffer.from("[agents]\nmax_threads = 6\nmax_depth = 1\n", "utf8");
+    original = Buffer.from("[agents]\nmax_threads = 6\nmax_depth = 2\n", "utf8");
   }
   const bom = original.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
   const body = original.subarray(bom ? 3 : 0).toString("utf8");
@@ -352,20 +309,16 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
   const generated = generatePreset(request.preset);
   await assertNoRetiredAgentFiles(request.codexHome, generated.roleOrder, true);
   const mode = request.mode ?? "install";
-  const updatedText = updateConfig(body, newline, generated, mode);
+  const updatedText = updateConfig(body, newline, mode);
   const updated = Buffer.concat([bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(updatedText)]);
   const temporaryPath = `${config.target}.tmp-${process.pid}`;
   const temporary = await temporaryPathSnapshot(temporaryPath);
   const timestamp = Date.now();
   const existingManagedFiles = await existingManagedAgentFiles(request.codexHome);
+  if (mode === "install" && existingManagedFiles.length) throw new Error(`Existing role conflict: ${existingManagedFiles[0]}. Use switch-preset to archive and replace managed files.`);
   const managedFileContents = await managedAgentContents(request.codexHome, existingManagedFiles);
-  const activeFiles = new Set(Object.keys(generated.agents).map((name) => `${name}.toml`));
+  const activeFiles = new Set(Object.keys(generated.agents).map(agentFilename));
   const inactiveManagedFiles = existingManagedFiles.filter((name) => !activeFiles.has(name));
-  const skillsHome = resolve(request.skillsHome ?? join(request.codexHome, "skills"));
-  const installSkills = !await sameLocation(skillsHome, packagedSkillsHome);
-  for (const name of managedSkillNames) await readFile(join(packagedSkillsHome, name, "SKILL.md"));
-  const existingManagedSkills = installSkills ? await existingManagedSkillDirectories(skillsHome) : [];
-  const managedSkillFiles = installSkills ? await managedSkillContents(skillsHome, existingManagedSkills) : {};
   return {
     request,
     configPath,
@@ -382,10 +335,6 @@ export async function previewInstall(request: InstallRequest): Promise<InstallPr
     managedFileContents,
     existingManagedFiles,
     inactiveManagedFiles,
-    skillsHome,
-    managedSkillFiles,
-    existingManagedSkills,
-    installSkills,
     resolvedPreset: generated.preset.id,
   };
 }
@@ -413,25 +362,6 @@ async function restoreManagedAgents(preview: InstallPreview, failures: InstallRo
   await attemptRollback(failures, "agents", "restore", () => mkdir(target, { recursive: true }));
   for (const file of preview.existingManagedFiles) {
     await attemptRollback(failures, "agents", "restore", () => writeFile(join(target, file), preview.managedFileContents[file]));
-  }
-}
-
-async function restoreManagedSkills(preview: InstallPreview, failures: InstallRollbackFailure[]): Promise<void> {
-  if (!preview.installSkills) return;
-  const expected = new Set(preview.existingManagedSkills);
-  for (const name of managedSkillNames) {
-    const target = join(preview.skillsHome, name);
-    if (!expected.has(name)) {
-      await attemptRollback(failures, "skills", "restore", () => rm(target, { recursive: true, force: true }));
-      continue;
-    }
-    await attemptRollback(failures, "skills", "restore", () => rm(target, { recursive: true, force: true }));
-    await attemptRollback(failures, "skills", "restore", () => mkdir(target, { recursive: true }));
-    for (const [file, content] of Object.entries(preview.managedSkillFiles[name] ?? {})) {
-      const destination = join(target, file);
-      await attemptRollback(failures, "skills", "restore", () => mkdir(dirname(destination), { recursive: true }));
-      await attemptRollback(failures, "skills", "restore", () => writeFile(destination, content));
-    }
   }
 }
 
@@ -464,11 +394,9 @@ async function rollbackInstall(preview: InstallPreview): Promise<InstallRollback
 
   await attemptRollback(failures, "config", "restore", () => restoreConfig(preview));
   await attemptRollback(failures, "agents", "restore", () => restoreManagedAgents(preview, failures));
-  await attemptRollback(failures, "skills", "restore", () => restoreManagedSkills(preview, failures));
   await attemptRollback(failures, "temporary", "cleanup", () => restoreTemporaryPath(preview));
   await attemptRollback(failures, "config", "verify", () => assertConfigUnchanged(preview));
   await attemptRollback(failures, "agents", "verify", () => assertManagedAgentsUnchanged(preview));
-  if (preview.installSkills) await attemptRollback(failures, "skills", "verify", () => assertManagedSkillsUnchanged(preview));
   await attemptRollback(failures, "temporary", "verify", () => assertTemporaryRestored(preview));
   return failures;
 }
@@ -496,25 +424,13 @@ export async function installPreset(preview: InstallPreview) {
       await mkdir(preview.archivePath, { recursive: true });
       for (const file of preview.existingManagedFiles) await copyFile(join(target, file), join(preview.archivePath, file));
     }
-    if (preview.existingManagedSkills.length > 0) {
-      const archive = join(preview.archivePath, "skills");
-      await mkdir(archive, { recursive: true });
-      for (const name of preview.existingManagedSkills) await cp(join(preview.skillsHome, name), join(archive, name), { recursive: true });
-    }
-    for (const [name, content] of Object.entries(preview.files)) await writeFile(join(target, `${name}.toml`), content, "utf8");
-    if (preview.installSkills) {
-      await mkdir(preview.skillsHome, { recursive: true });
-      for (const name of managedSkillNames) {
-        await rm(join(preview.skillsHome, name), { recursive: true, force: true });
-        await cp(join(packagedSkillsHome, name), join(preview.skillsHome, name), { recursive: true });
-      }
-    }
+    for (const [name, content] of Object.entries(preview.files)) await writeFile(join(target, agentFilename(name)), content, "utf8");
     await writeFile(preview.temporaryPath, preview.updated);
     await rename(preview.temporaryPath, preview.configTargetPath);
     for (const file of preview.inactiveManagedFiles) await unlink(join(target, file));
     if (preview.backupPath) await stat(preview.backupPath);
-    await validateInstalledPreset({ codexHome: preview.request.codexHome, skillsHome: preview.skillsHome, preset: preview.resolvedPreset });
-    return { target, skillsHome: preview.skillsHome, backupPath: preview.backupPath, archivePath: preview.archivePath, preset: preview.resolvedPreset };
+    await validateInstalledPreset({ codexHome: preview.request.codexHome, preset: preview.resolvedPreset });
+    return { target, backupPath: preview.backupPath, archivePath: preview.archivePath, preset: preview.resolvedPreset };
   } catch (error) {
     const rollbackFailures = await rollbackInstall(preview);
     let recovery: string[] = [];

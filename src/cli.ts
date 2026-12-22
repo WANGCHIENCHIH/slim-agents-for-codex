@@ -5,8 +5,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
-import { InstallRollbackError, assertRoleDocument, installPreset, managedSkillNames, previewInstall, validateInstalledPreset } from "./core/installer.js";
-import { aliases, generatePreset, managedRoleNames, presets, renderAliases } from "./core/presets.js";
+import { InstallRollbackError, assertRoleDocument, installPreset, previewInstall, validateInstalledPreset } from "./core/installer.js";
+import { agentFilename, aliases, generatePreset, managedRoleNames, presets, renderAliases } from "./core/presets.js";
 
 export interface CliIo { log(line: string): void; confirm(question: string): Promise<boolean> }
 
@@ -26,10 +26,10 @@ async function writeGenerated(id: string, output: string) {
   const active = new Set(generated.roleOrder);
   for (const file of await readdir(agentsDirectory)) {
     if (!file.endsWith(".toml")) continue;
-    const name = file.slice(0, -".toml".length);
-    if (managedRoleNames.includes(name) && !active.has(name)) await unlink(join(agentsDirectory, file));
+    const name = managedRoleNames.find((role) => agentFilename(role) === file);
+    if (name && !active.has(name)) await unlink(join(agentsDirectory, file));
   }
-  for (const [name, content] of Object.entries(generated.agents)) await writeFile(join(agentsDirectory, `${name}.toml`), content, "utf8");
+  for (const [name, content] of Object.entries(generated.agents)) await writeFile(join(agentsDirectory, agentFilename(name)), content, "utf8");
   await writeFile(join(root, "config.snippet.toml"), generated.snippet, "utf8");
   await writeFile(join(root, "manifest.json"), generated.manifest, "utf8");
   return root;
@@ -41,7 +41,7 @@ function generatedArtifacts(id: string, output: string) {
   return {
     root,
     artifacts: [
-      ...generated.roleOrder.map((name) => ({ path: join(root, "agents", `${name}.toml`), content: generated.agents[name] })),
+      ...generated.roleOrder.map((name) => ({ path: join(root, "agents", agentFilename(name)), content: generated.agents[name] })),
       { path: join(root, "config.snippet.toml"), content: generated.snippet },
       { path: join(root, "manifest.json"), content: generated.manifest },
     ],
@@ -83,7 +83,7 @@ async function assertGeneratedArtifactsMatch(id: string, output: string) {
 export async function runCli(args: string[], io: CliIo): Promise<number> {
   const command = args[0] ?? "help";
   if (command === "help" || command === "--help" || command === "-h") {
-    io.log("slim-agents-codex <convert|install|validate|list-presets|switch-preset> [--skills-home PATH] [options]");
+    io.log("slim-agents-codex <convert|install|validate|list-presets|switch-preset> [options]");
     return 0;
   }
   if (command === "list-presets") {
@@ -119,20 +119,16 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
     const generated = generatePreset(valueAfter(args, "--preset", "latest")!);
     const codexHomeOption = valueAfter(args, "--codex-home");
     if (codexHomeOption) {
-      const skillsHomeOption = valueAfter(args, "--skills-home");
-      if (!skillsHomeOption) throw new Error("--skills-home is required with --codex-home so managed Skills are validated");
       const codexHome = resolve(codexHomeOption);
-      await validateInstalledPreset({ codexHome, skillsHome: resolve(skillsHomeOption), preset: generated.preset.id });
+      await validateInstalledPreset({ codexHome, preset: generated.preset.id });
       io.log(`valid installation: ${codexHome} (${generated.roleOrder.length} roles)`);
-      const skillsHome = resolve(skillsHomeOption);
-      io.log(`valid skills: ${skillsHome} (${managedSkillNames.length} skills)`);
       return 0;
     }
     const directory = resolve(valueAfter(args, "--path", `presets/${generated.preset.id}/agents`)!);
     const files = (await readdir(directory)).filter((name) => name.endsWith(".toml")).sort();
-    const expectedFiles = generated.roleOrder.map((name) => `${name}.toml`).sort();
+    const expectedFiles = generated.roleOrder.map((name) => agentFilename(name)).sort();
     if (JSON.stringify(files) !== JSON.stringify(expectedFiles)) throw new Error(`Agent files do not match preset: ${generated.preset.id}`);
-    for (const name of generated.roleOrder) await assertRoleDocument(name, generated.agents[name], join(directory, `${name}.toml`));
+    for (const name of generated.roleOrder) await assertRoleDocument(name, generated.agents[name], join(directory, agentFilename(name)));
     io.log(`valid: ${directory} (${generated.roleOrder.length} roles)`);
     return 0;
   }
@@ -141,15 +137,12 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
     const scope = valueAfter(args, "--scope");
     if (scope && scope !== "global" && scope !== "project") throw new Error(`Invalid scope: ${scope}`);
     const defaultHome = scope === "project" ? join(process.cwd(), ".codex") : process.env.CODEX_HOME ?? join(homedir(), ".codex");
-    const defaultSkillsHome = scope === "project" ? join(process.cwd(), ".agents", "skills") : join(homedir(), ".agents", "skills");
     const codexHome = resolve(valueAfter(args, "--codex-home", defaultHome)!);
-    const skillsHome = resolve(valueAfter(args, "--skills-home", defaultSkillsHome)!);
-    const preview = await previewInstall({ codexHome, skillsHome, preset, mode: command === "switch-preset" ? "switch" : "install" });
+    const preview = await previewInstall({ codexHome, preset, mode: command === "switch-preset" ? "switch" : "install" });
     io.log(`preset: ${preset} -> ${preview.resolvedPreset}`);
     io.log(`config: ${preview.configPath}`);
-    io.log(`skills: ${preview.skillsHome}`);
     io.log(`backup: ${preview.backupPath ?? "none (new config)"}`);
-    if (preview.existingManagedFiles.length > 0 || preview.existingManagedSkills.length > 0) io.log(`archive: ${preview.archivePath}`);
+    if (preview.existingManagedFiles.length > 0) io.log(`archive: ${preview.archivePath}`);
     if (!args.includes("--yes") && !(await io.confirm("Apply these changes?"))) {
       io.log("cancelled; no files changed");
       return 2;
@@ -157,9 +150,8 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
     try {
       const result = await installPreset(preview);
       io.log(`valid installation: ${codexHome} (${generatePreset(result.preset).roleOrder.length} roles)`);
-      io.log(`valid skills: ${result.skillsHome} (${managedSkillNames.length} skills)`);
       io.log(`installed ${result.preset} at ${result.target}`);
-      io.log("Start a new Codex task to load the updated agents and Skills.");
+      io.log("Start a new Codex task to load the updated agents.");
       return 0;
     } catch (error) {
       if (!(error instanceof InstallRollbackError)) throw error;

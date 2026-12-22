@@ -4,7 +4,7 @@
 
 ## 前提與執行方式
 
-1. 安裝或切換最新 preset 後，開啟全新的 Codex chat。使用空的暫存目錄作為 workspace，避開現有專案的 `.codex/agents/` 覆寫；六角色與三個 Slim Skills 必須可用。沿用安裝的 model／effort，不自動替換模型或新增 provider。
+1. 安裝或切換最新 preset 後，開啟全新的 Codex chat。使用空的暫存目錄作為 workspace，避開現有專案的 `.codex/agents/` 覆寫；已安裝角色必須可用。沿用安裝的 model／effort，不自動替換模型或新增 provider。
 2. 每個案例使用不同的空目錄；只建立下列合成 fixture。使用 workspace-write 與原有審核機制，讓文件案例能寫入隔離目錄；唯讀角色仍只交接證據。不要複製真實 config、tokens 或客戶資料，也不要啟用 sandbox／審核 bypass。
 3. 每案先執行一次，逾 180 秒仍無終態就按宿主正常中止流程停止並保留 trace。觀察 dispatch、child 終態、回報與實際檔案；保留每次嘗試，不以重新執行覆蓋失敗。需要比較 baseline／candidate 時使用相同 fixture 與 prompt，將每案各跑三次的結果分別記錄；這仍不是統計效能評估。
 4. 需要 CLI 時先確認 `codex login status`，再以已安裝版本的 `codex exec --help` 核對選項。可用 `codex exec --json --ephemeral --sandbox workspace-write --cd <case-directory>` 收集 JSONL，將 prompt 由 stdin 傳入並關閉 stdin；登入及必要工具不可用時不執行、不建立 credentials 流程。

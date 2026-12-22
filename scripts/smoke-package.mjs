@@ -25,21 +25,20 @@ try {
   symlinkSync(installed, linked, "junction");
   const cli = join(linked, "dist", "cli.js");
   const roleFiles = ["orchestrator", "oracle", "explorer", "designer", "fixer", "council"].map((name) => `${name}.toml`).sort();
+  const latestFiles = [...roleFiles, "luna-worker.toml", "terra-worker.toml"].sort();
   for (const preset of readdirSync(join(installed, "presets"), { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
     assert.deepEqual(readdirSync(join(installed, "presets", preset.name)).sort(), ["agents", "config.snippet.toml", "manifest.json"]);
-    assert.deepEqual(readdirSync(join(installed, "presets", preset.name, "agents")).sort(), roleFiles);
+    assert.deepEqual(readdirSync(join(installed, "presets", preset.name, "agents")).sort(), preset.name === "openai-6" ? latestFiles : roleFiles);
   }
   const { recommended } = JSON.parse(readFileSync(join(installed, "presets", "aliases.json"), "utf8"));
   assert.equal(typeof recommended, "string");
   const listed = run([cli, "list-presets"], { stdio: ["ignore", "pipe", "inherit"] });
   assert(listed.split(/\r?\n/).includes(`recommended -> ${recommended}`));
-  const targets = ["--preset", recommended, "--codex-home", join(smokeRoot, "codex"), "--skills-home", join(smokeRoot, "skills")];
+  const targets = ["--preset", recommended, "--codex-home", join(smokeRoot, "codex")];
   run([cli, "install", ...targets, "--yes"]);
   run([cli, "validate", ...targets]);
-  for (const skill of ["slim-council", "slim-goal-loop", "slim-orchestration"]) {
-    assert.equal(readFileSync(join(smokeRoot, "skills", skill, "SKILL.md"), "utf8"),
-      readFileSync(join(installed, ".agents", "skills", skill, "SKILL.md"), "utf8"));
-  }
+  assert.equal(existsSync(join(installed, ".agents", "skills")), false);
+  assert.equal(existsSync(join(smokeRoot, "skills")), false);
   const codexHome = join(smokeRoot, "codex");
   const configPath = join(codexHome, "config.toml");
   const retiredPath = join(codexHome, "agents", "librarian.toml");
@@ -64,9 +63,9 @@ try {
   assert(readFileSync(configPath, "utf8").includes("[agents.custom]"));
   assert.equal(readFileSync(customAgent, "utf8"), 'name = "custom"\n');
   assert.equal(readFileSync(customSkill, "utf8"), "custom skill\n");
-  assert.deepEqual(readdirSync(join(codexHome, "agents")).sort(), [...roleFiles, "custom.toml"].sort());
+  assert.deepEqual(readdirSync(join(codexHome, "agents")).sort(), [...latestFiles, "custom.toml"].sort());
   run([cli, "validate", ...targets]);
-  console.log(`Packed installation and legacy switch verified: ${recommended}, six agents and all three Skills`);
+  console.log(`Packed installation and legacy switch verified: ${recommended}, ${latestFiles.length} agents`);
 } finally {
   assert.equal(dirname(smokeRoot), resolve(tmpdir()));
   rmSync(smokeRoot, { recursive: true, force: true });

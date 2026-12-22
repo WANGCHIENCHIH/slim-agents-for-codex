@@ -4,13 +4,13 @@
 
 - **Preset ID** 代表 OpenAI 模型世代，例如 `openai-5.7`。
 - **Package Version** 與 Preset ID 的組合識別精確產生檔案。
-- **Current Role Contract** 是套件唯一的六角色行為定義。
+- **Current Role Contract** 是套件核心六角色行為定義。
 
 同一受支援世代內的 prompt、policy、角色、model 或 effort 維護，不得新增 suffix ID；應發布新的 Package Version。只有採用新模型世代時，才新增一個 unsuffixed Preset ID。
 
 ## 新增模型世代
 
-1. 確認新模型世代，以及六個角色完整的 model／effort mapping。
+1. 確認新模型世代，以及六個核心角色和適用 worker 的完整 model／effort mapping。
 2. 在 `src/core/presets.ts` 新增 unsuffixed mapping。
 3. 只有當新世代成為建議預設時，才移動 `latest` 與 `recommended`。
 4. 透過 public CLI seam 新增 listing、generation、alias resolution 與 deterministic snapshot 驗收。

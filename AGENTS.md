@@ -7,6 +7,10 @@
   out of tests, logs, artifacts and commits. Stage only authorized files; commit, push, publication,
   release and deployment need task authorization. Confirm destructive actions. Messages to others need explicit authorization.
 
+## Delegation
+
+Handle small tasks directly. Delegate independent work by specialty when it materially improves quality, speed or verification. Give each assignment clear ownership and acceptance criteria. Avoid duplicate work and unnecessary recursion. The lead agent integrates and verifies the result.
+
 ## Verification and review
 
 - Verify behavior at public entrypoints, rerun the original failure scenario and retain material-risk coverage. Use independent evidence for expected results.

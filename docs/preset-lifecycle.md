@@ -2,6 +2,8 @@
 
 A Preset ID identifies one supported OpenAI model generation. The current source exposes `openai-5.5`, `openai-5.6`, and `openai-6`; `latest`, `recommended`, and commands without `--preset` use `openai-6`. The `openai-5.6` Luna roles now use `gpt-6-luna`; other older-preset models and all reasoning efforts remain unchanged.
 
+Standalone discovery was checked with Codex CLI 0.179.0 in an isolated personal home and a trusted project. The package does not declare a minimum Codex CLI version.
+
 ## GPT-6 mapping
 
 | Role | Model | Reasoning effort |
@@ -12,8 +14,10 @@ A Preset ID identifies one supported OpenAI model generation. The current source
 | designer | gpt-6-luna | medium |
 | fixer | gpt-6-luna | high |
 | council | gpt-6.3-astra | high |
+| luna_worker | gpt-6-luna | max |
+| terra_worker | gpt-6.1-terra | low |
 
-The table lists the GPT-6 mappings for the six retained child agents. A general Root uses `$slim-goal-loop` to coordinate Council advice and Orchestrator execution. Role instructions and permissions remain shared across model generations. Adding a preset does not reinstall or modify existing agents; `install` and `switch-preset` apply a selected preset to an installation.
+Only `openai-6` includes `luna_worker` and `terra_worker`, which inherit the parent sandbox. Their descriptions guide task selection, and inheritance allows authorized implementation while preserving a read-only parent boundary. A general Root coordinates Council advice and Orchestrator execution. Role instructions and permissions remain shared across model generations. Adding a preset does not reinstall or modify existing agents; `install` and `switch-preset` apply a selected preset to an installation.
 
 ## Migration to the six-role contract
 
